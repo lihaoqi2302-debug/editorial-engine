@@ -38,7 +38,7 @@ npm run render:all
 
 - 只支持 `--input`、`--output`、`--mode a4|deck`、`--theme paper|swiss|dark`、`--asset-root`、`--no-preview`、`--all`；没有其他 flag。
 - `--asset-root` 默认是输入文件所在目录；图片路径相对它解析。
-- 每次渲染写出：PDF、`<pdf>.ast.json`、`.editorial/tmp/<id>.typ`；Deck 另有 `<pdf>.measurements.json`；默认在 PDF 旁生成 `<id>-page-N.png` 预览。
+- 每次渲染写出：PDF、`<pdf>.ast.json`、`.editorial/tmp/<taskId>/<id>.typ`（`taskId` 每次调用唯一，结果里的 `typstPath` 指向它）；Deck 另有 `<pdf>.measurements.json`；默认在 PDF 旁生成 `<id>-<输出哈希>-page-N.png` 预览。同一输出目录下带该输出哈希的其他预览（包括改文案后换了文档 ID 的旧图）会被清理。
 - 预览覆盖 `1..pageCount`：Deck 自动拆页收敛后会额外补跑一次 PNG 导出，`previewPaths` 与 `previewDurationMs` 都是真实结果；开启预览约多 110–230 ms（5 页 / 20 页），`--no-preview` 零开销。
 - `render:all` 固定渲染 `examples/report.md` 与 `examples/deck.md` 到 `dist/`。
 
@@ -117,7 +117,7 @@ npm run pixel-check -- benchmarks/platforms/windows-latest/manifest.json --root 
 
 ## 排错
 
-- Typst 编译失败：读 stderr 与 `.editorial/tmp/<id>.typ`；常见原因是远程、越界或缺失资源，Deck 中用了高级 layout 节点，`flow` 缺 `nodes`，或 `layout` JSON 不符合 schema。
+- Typst 编译失败：读 stderr 与结果里的 `typstPath`（位于 `.editorial/tmp/<taskId>/<id>.typ`）；常见原因是远程、越界或缺失资源，Deck 中用了高级 layout 节点，`flow` 缺 `nodes`，或 `layout` JSON 不符合 schema。
 - 缺 Deck 测量：先做一次完整 Deck 渲染生成 `<pdf>.measurements.json`，再 Patch；不要删除或改名该 sidecar。
 - 片段 ID 报错：用渲染结果或 `.editorial/documents/<id>.reflow.json` 的映射，改 Patch 片段。
 - `Document not found`：当前 workspace 未渲染过该 `doc_id`；先用同一 MCP 根渲染。

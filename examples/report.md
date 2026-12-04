@@ -45,7 +45,7 @@ language: zh
 
 所有进入出版链路的图像都必须经过容器校验：矢量图优先；位图默认要求长边至少 1600 px；外部图像统一使用 0.75 pt 暖灰细边框，禁止风格混搭与无意义装饰。
 
-![双轨架构示意](assets/architecture.svg)
+![Editorial Engine 分层架构](assets/architecture.svg "Editorial Engine 分层架构：内容输入、编辑引擎、质量保障与发布输出四层。")
 
 ### 工程验收
 

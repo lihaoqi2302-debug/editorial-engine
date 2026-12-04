@@ -67,6 +67,22 @@ const report = await runBenchmark({ warmup: 1, iterations: 3, hotSlide: 10 });
 
 `hotReplacement.reassemblyInstrumentation.available` 为 `true`，每个热替换样本均包含 `reassembleDurationMs`。当前报告是 `benchmarks/performance-report.json`；不同日期或源码版本的结果不能直接混为同一组基准。
 
+## 本机实测（2026-12-05 00:16，接手审查轮）
+
+`npm run bench`（1 次预热 / 3 次测量，20 页语料，热替换第 10 页，`preview: false`）；环境 Windows x64 / Node v24.16.0 / Typst 0.15.1。对应 `benchmarks/performance-report.json` 的 `createdAt: 2026-12-04T16:16:41.641Z`。
+
+| 项目 | 均值 | 区间 | P95 |
+| --- | ---: | --- | ---: |
+| Deck 完整渲染 | 139.33 ms | 136–144 ms | 144 ms |
+| A4 完整渲染 | 159.00 ms | 156–164 ms | 164 ms |
+| 单页热替换（第 10 页） | 144.67 ms | 143–146 ms | 146 ms |
+
+- Deck 分项：编译均值 103.67 ms、测高均值 104.67 ms，两者之和大于 139.33 ms 的总时长，两条命令确实重叠执行。A4 只有编译一条命令，均值 150.67 ms。
+- 单页热替换分项：目标页编译 88.33 ms、测量 86.67 ms。
+- 与上一份快照（`createdAt 2026-12-03T11:47:49.958Z`：Deck 149.00 ms、A4 169.67 ms、热替换 153.00 ms）相比均在 −5% 到 −7% 之间，属于机器负载波动范围，不构成「代码变快」的结论；本机「< 200 ms」目标保持成立。
+- 本轮代码含每调用独立任务目录、额外 realpath、输出队列与预览归属清理，未见可测的性能代价——同样只是本机样本。
+- 语料 PDF 字节数与上一份报告相同（Deck 119,303 B、A4 199,809 B）。
+
 ## 本机实测（2026-12-03 19:1x）
 
 `npm run bench`（1 次预热 / 3 次测量，20 页语料，热替换第 10 页，`preview: false`）；环境 Windows x64 / Node v24.16.0 / Typst 0.15.1。

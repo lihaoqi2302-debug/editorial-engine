@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-03T11:47:49.958Z",
+  "createdAt": "2026-12-04T16:16:41.641Z",
   "parameters": {
     "warmup": 1,
     "iterations": 3,
@@ -36,9 +36,9 @@
         {
           "phase": "warmup",
           "iteration": 1,
-          "compileDurationMs": 143,
-          "measurementDurationMs": 146,
-          "durationMs": 184,
+          "compileDurationMs": 106,
+          "measurementDurationMs": 110,
+          "durationMs": 149,
           "pageCount": 20,
           "bytes": 119303,
           "previewDurationMs": 0,
@@ -49,9 +49,9 @@
         {
           "phase": "iteration",
           "iteration": 1,
-          "compileDurationMs": 116,
-          "measurementDurationMs": 112,
-          "durationMs": 147,
+          "compileDurationMs": 108,
+          "measurementDurationMs": 110,
+          "durationMs": 144,
           "pageCount": 20,
           "bytes": 119303,
           "previewDurationMs": 0,
@@ -60,9 +60,9 @@
         {
           "phase": "iteration",
           "iteration": 2,
-          "compileDurationMs": 119,
-          "measurementDurationMs": 118,
-          "durationMs": 154,
+          "compileDurationMs": 102,
+          "measurementDurationMs": 100,
+          "durationMs": 138,
           "pageCount": 20,
           "bytes": 119303,
           "previewDurationMs": 0,
@@ -71,9 +71,9 @@
         {
           "phase": "iteration",
           "iteration": 3,
-          "compileDurationMs": 111,
-          "measurementDurationMs": 112,
-          "durationMs": 146,
+          "compileDurationMs": 101,
+          "measurementDurationMs": 104,
+          "durationMs": 136,
           "pageCount": 20,
           "bytes": 119303,
           "previewDurationMs": 0,
@@ -83,27 +83,27 @@
       "summary": {
         "compileDurationMs": {
           "count": 3,
-          "minMs": 111,
-          "maxMs": 119,
-          "meanMs": 115.33,
-          "medianMs": 116,
-          "p95Ms": 119
+          "minMs": 101,
+          "maxMs": 108,
+          "meanMs": 103.67,
+          "medianMs": 102,
+          "p95Ms": 108
         },
         "measurementDurationMs": {
           "count": 3,
-          "minMs": 112,
-          "maxMs": 118,
-          "meanMs": 114,
-          "medianMs": 112,
-          "p95Ms": 118
+          "minMs": 100,
+          "maxMs": 110,
+          "meanMs": 104.67,
+          "medianMs": 104,
+          "p95Ms": 110
         },
         "durationMs": {
           "count": 3,
-          "minMs": 146,
-          "maxMs": 154,
-          "meanMs": 149,
-          "medianMs": 147,
-          "p95Ms": 154
+          "minMs": 136,
+          "maxMs": 144,
+          "meanMs": 139.33,
+          "medianMs": 138,
+          "p95Ms": 144
         }
       }
     },
@@ -112,9 +112,9 @@
         {
           "phase": "warmup",
           "iteration": 1,
-          "compileDurationMs": 201,
+          "compileDurationMs": 158,
           "measurementDurationMs": 0,
-          "durationMs": 211,
+          "durationMs": 169,
           "pageCount": 20,
           "bytes": 199809,
           "previewDurationMs": 0,
@@ -125,9 +125,9 @@
         {
           "phase": "iteration",
           "iteration": 1,
-          "compileDurationMs": 160,
+          "compileDurationMs": 155,
           "measurementDurationMs": 0,
-          "durationMs": 170,
+          "durationMs": 164,
           "pageCount": 20,
           "bytes": 199809,
           "previewDurationMs": 0,
@@ -136,9 +136,9 @@
         {
           "phase": "iteration",
           "iteration": 2,
-          "compileDurationMs": 168,
+          "compileDurationMs": 149,
           "measurementDurationMs": 0,
-          "durationMs": 176,
+          "durationMs": 157,
           "pageCount": 20,
           "bytes": 199809,
           "previewDurationMs": 0,
@@ -147,9 +147,9 @@
         {
           "phase": "iteration",
           "iteration": 3,
-          "compileDurationMs": 155,
+          "compileDurationMs": 148,
           "measurementDurationMs": 0,
-          "durationMs": 163,
+          "durationMs": 156,
           "pageCount": 20,
           "bytes": 199809,
           "previewDurationMs": 0,
@@ -159,11 +159,11 @@
       "summary": {
         "compileDurationMs": {
           "count": 3,
-          "minMs": 155,
-          "maxMs": 168,
-          "meanMs": 161,
-          "medianMs": 160,
-          "p95Ms": 168
+          "minMs": 148,
+          "maxMs": 155,
+          "meanMs": 150.67,
+          "medianMs": 149,
+          "p95Ms": 155
         },
         "measurementDurationMs": {
           "count": 3,
@@ -175,11 +175,11 @@
         },
         "durationMs": {
           "count": 3,
-          "minMs": 163,
-          "maxMs": 176,
-          "meanMs": 169.67,
-          "medianMs": 170,
-          "p95Ms": 176
+          "minMs": 156,
+          "maxMs": 164,
+          "meanMs": 159,
+          "medianMs": 157,
+          "p95Ms": 164
         }
       }
     }
@@ -189,24 +189,24 @@
       {
         "phase": "warmup",
         "iteration": 1,
-        "compileDurationMs": 96,
+        "compileDurationMs": 93,
         "measurementDurationMs": 94,
-        "durationMs": 178,
+        "durationMs": 180,
         "pageCount": 20,
         "bytes": 100206,
         "previewDurationMs": 0,
         "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf",
         "targetSlide": 10,
-        "reassembleDurationMs": 22
+        "reassembleDurationMs": 21
       }
     ],
     "iterations": [
       {
         "phase": "iteration",
         "iteration": 1,
-        "compileDurationMs": 98,
-        "measurementDurationMs": 92,
-        "durationMs": 162,
+        "compileDurationMs": 85,
+        "measurementDurationMs": 82,
+        "durationMs": 143,
         "pageCount": 20,
         "bytes": 100206,
         "previewDurationMs": 0,
@@ -217,54 +217,54 @@
       {
         "phase": "iteration",
         "iteration": 2,
-        "compileDurationMs": 101,
-        "measurementDurationMs": 97,
-        "durationMs": 157,
+        "compileDurationMs": 89,
+        "measurementDurationMs": 89,
+        "durationMs": 145,
         "pageCount": 20,
         "bytes": 100287,
         "previewDurationMs": 0,
         "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf",
         "targetSlide": 10,
-        "reassembleDurationMs": 10
+        "reassembleDurationMs": 6
       },
       {
         "phase": "iteration",
         "iteration": 3,
-        "compileDurationMs": 92,
-        "measurementDurationMs": 91,
-        "durationMs": 140,
+        "compileDurationMs": 91,
+        "measurementDurationMs": 89,
+        "durationMs": 146,
         "pageCount": 20,
         "bytes": 100324,
         "previewDurationMs": 0,
         "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf",
         "targetSlide": 10,
-        "reassembleDurationMs": 6
+        "reassembleDurationMs": 7
       }
     ],
     "summary": {
       "compileDurationMs": {
         "count": 3,
-        "minMs": 92,
-        "maxMs": 101,
-        "meanMs": 97,
-        "medianMs": 98,
-        "p95Ms": 101
+        "minMs": 85,
+        "maxMs": 91,
+        "meanMs": 88.33,
+        "medianMs": 89,
+        "p95Ms": 91
       },
       "measurementDurationMs": {
         "count": 3,
-        "minMs": 91,
-        "maxMs": 97,
-        "meanMs": 93.33,
-        "medianMs": 92,
-        "p95Ms": 97
+        "minMs": 82,
+        "maxMs": 89,
+        "meanMs": 86.67,
+        "medianMs": 89,
+        "p95Ms": 89
       },
       "durationMs": {
         "count": 3,
-        "minMs": 140,
-        "maxMs": 162,
-        "meanMs": 153,
-        "medianMs": 157,
-        "p95Ms": 162
+        "minMs": 143,
+        "maxMs": 146,
+        "meanMs": 144.67,
+        "medianMs": 145,
+        "p95Ms": 146
       }
     },
     "reassemblyInstrumentation": {
@@ -273,5 +273,5 @@
       "reason": "Measured while loading the original PDF, copying only the replacement page, removing/inserting at the target index, saving and writing the final PDF; target compilation and measurement remain separate."
     }
   },
-  "totalDurationMs": 2063
+  "totalDurationMs": 1909
 }

@@ -52,7 +52,9 @@ The decoder handles 8-bit non-interlaced PNGs with color type 2 (RGB) or 6 (RGBA
 
 The checked workspace was rendered locally and recorded as:
 
-- `benchmarks/platforms/windows-latest/manifest.json` (`pngDecoder: "builtin"`, regenerated on 2026-12-03 after the layout/page-number/title changes; 10 artifacts: `report.pdf` 108,283 B with its 3 page PNGs and `deck.pdf` 61,616 B with its 5 page PNGs — the deck previews are complete because a reflowed deck render now exports page PNGs for the converged document)
-- `benchmarks/platforms/windows-latest/comparison.json` (`status: "not-run"` because no second platform report was available)
+- `benchmarks/platforms/windows-latest/manifest.json` (`pngDecoder: "builtin"`, regenerated on 2026-12-05 from the current sources; 10 artifacts: `report.pdf` 110,179 B with its 3 page PNGs and `deck.pdf` 62,312 B with its 5 page PNGs. Page previews are named `<document id>-<output hash>-page-<n>.png`; the document id is a content hash, so revising an example renames its previews.)
+- `benchmarks/platforms/windows-latest/comparison.json` (`status: "not-run"` because no second platform report was available; its `left` side is the manifest above, so the two files agree)
 
-These files are generated local evidence, not a claim that Windows and Ubuntu match. Byte equality is only meaningful for the same source revision — this round changed the slide vertical distribution, the A4 page numbering and the display-title word wrapping, so a manifest recorded before those changes will not hash-match the current artifacts. Any cross-OS aggregate, CI job change or pixel-threshold conclusion needs separate authorization and a real second-platform artifact set.
+Previous record (2026-12-03): `report.pdf` 108,283 B and `deck.pdf` 61,616 B, previews named `<id>-page-<n>.png`. The 2026-12-05 artifacts differ only where the example texts were revised (deck slides 2 and 5, report page 3); every other page PNG kept its hash.
+
+These files are generated local evidence, not a claim that Windows and Ubuntu match. Byte equality is only meaningful for the same source revision — a manifest recorded from other sources (or with the older preview names) will not hash-match the current artifacts. Any cross-OS aggregate, CI job change or pixel-threshold conclusion needs separate authorization and a real second-platform artifact set.

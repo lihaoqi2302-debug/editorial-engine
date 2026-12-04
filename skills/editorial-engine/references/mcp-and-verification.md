@@ -241,10 +241,10 @@ Deck 规则：`slide-overflow-*` 为 error；`slide-whitespace-*` 为 warning（
 | `dist/<name>.pdf` | 最终 PDF |
 | `<pdf>.ast.json` | 最终语义 AST（拆页后） |
 | `<pdf>.measurements.json` | Deck 测量 sidecar |
-| `<pdf>.critic.json` | critic CLI 报告 |
-| `.editorial/tmp/<doc>.typ` | 生成的 Typst 源码 |
+| `<pdf>.critic.json` | critic CLI 报告（Deck 自动读取同目录的 `<pdf>.measurements.json`） |
+| `.editorial/tmp/<taskId>/<doc>.typ` | 生成的 Typst 源码（`taskId` 每次调用唯一，即结果里的 `typstPath`） |
 | `.editorial/documents/<id>.json` | MCP 文档库 AST |
 | `.editorial/documents/<id>.reflow.json` | MCP 拆页映射 |
 | `.editorial/assets/` | 生成的图解 SVG |
 | `.editorial/benchmark/` | bench 生成的 PDF |
-| `<pdf 目录>/<doc>-page-N.png` | 逐页预览 |
+| `<pdf 目录>/<doc id>-<输出哈希>-page-N.png` | 逐页预览（同一输出下带该哈希的其他预览会被清理） |
