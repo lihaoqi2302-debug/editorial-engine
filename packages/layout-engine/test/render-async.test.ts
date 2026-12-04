@@ -191,6 +191,22 @@ test("same-output async renders cannot mix PDF, AST, sources or generated assets
   assert.ok(readFileSync(right.typstPath, "utf8").includes("最终正文"));
 });
 
+test("a single-slide async render takes the output queue of the full document", async () => {
+  const document = parseMarkdown("## 一\n\n甲\n\n## 二\n\n乙\n\n## 三\n\n丙", { id: "slide-queue", mode: "deck" });
+  const output = outputPath("slide-queue.pdf");
+  const [full, slide] = await Promise.all([
+    renderDocumentAsync(document, { root, assetRoot: root, output, preview: false }),
+    renderDocumentAsync(document, { root, assetRoot: root, output, preview: false, deckSlide: 2 }),
+  ]);
+  // Queue order follows call order: the probe requested second is the committed state, on its own.
+  assert.equal(full.pageScope, "document");
+  assert.equal(full.pageCount, 3);
+  assert.equal(slide.pageScope, "slide");
+  assert.equal(slide.pageCount, 1);
+  assert.equal((await pdfFacts(output)).pages, 1, "the single-slide PDF must be the last writer of the shared output");
+  assert.deepEqual(readJson(output + ".ast.json"), JSON.parse(JSON.stringify(slide.renderedDocument)));
+});
+
 test("same document id can render different outputs concurrently without sharing sources", async () => {
   const first = parseMarkdown("## 输出甲\n\n甲内容\n\n```diagram\n{\"kind\":\"flow\",\"nodes\":[\"甲\"],\"edges\":[]}\n```", { id: "same-id-two-outputs", mode: "deck" });
   const second = parseMarkdown("## 输出乙\n\n乙内容\n\n```diagram\n{\"kind\":\"flow\",\"nodes\":[\"乙\"],\"edges\":[]}\n```", { id: "same-id-two-outputs", mode: "deck" });

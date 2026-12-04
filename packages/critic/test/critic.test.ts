@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { findProjectRoot, parseMarkdown, reflowDeckDocument, type DeckSlideMeasurement } from "@editorial/layout-engine";
+import {
+  findProjectRoot,
+  parseMarkdown,
+  reflowDeckDocument,
+  renderMarkdownAsync,
+  type DeckSlideMeasurement,
+} from "@editorial/layout-engine";
 import { applyVlmReview, criticDocument, runVlmCritic } from "../src/index.ts";
 
 function overflowingMeasurement(slide: number): DeckSlideMeasurement {
@@ -22,6 +28,11 @@ function overflowingMeasurement(slide: number): DeckSlideMeasurement {
     overflowPt: 320,
   };
 }
+
+/** Preview id of a real render: `<document id>-<output hash>`, followed by `-page-<n>.png`. */
+const VLM_DOCUMENT_ID = "vlm-critic-doc";
+const vlmPreview = (directory: string, page: number, previewId = `${VLM_DOCUMENT_ID}-0123456789ab`) =>
+  join(directory, `${previewId}-page-${page}.png`);
 
 test("continuation slides are exempt from the deck rhythm rule", () => {
   const document = parseMarkdown("## A\n\n甲\n\n## B\n\n乙\n\n## C\n\n丙一\n\n丙二\n\n丙三", { mode: "deck" });
@@ -118,14 +129,14 @@ test("validates imagery inside advanced layout nodes", () => {
 test("VLM rejects invalid scores and page limits", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "editorial-vlm-validation-"));
   try {
-    const preview = join(directory, "page-1.png");
+    const preview = vlmPreview(directory, 1);
     writeFileSync(preview, "mock image");
     let body = JSON.stringify({ score: 1000, issues: [], summary: "invalid" });
     t.mock.method(globalThis, "fetch", async () => new Response(
       JSON.stringify({ choices: [{ message: { content: body } }] }),
       { status: 200 },
     ));
-    const document = parseMarkdown("# 标题");
+    const document = parseMarkdown("# 标题", { id: VLM_DOCUMENT_ID });
     const config = { baseUrl: "http://localhost", model: "mock", expectedPageCount: 1 };
     await assert.rejects(runVlmCritic(document, [preview], config), /score/);
     body = '{"score":1e400,"issues":[],"summary":"invalid"}';
@@ -149,7 +160,7 @@ test("VLM rejects invalid scores and page limits", async (t) => {
 test("VLM validates PDF coverage and ordered preview filenames before fetching", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "editorial-vlm-pages-"));
   try {
-    const previews = [1, 2, 3].map((page) => join(directory, `page-${page}.png`));
+    const previews = [1, 2, 3].map((page) => vlmPreview(directory, page));
     previews.forEach((path) => writeFileSync(path, "mock image"));
     let fetchCount = 0;
     t.mock.method(globalThis, "fetch", async () => {
@@ -159,7 +170,7 @@ test("VLM validates PDF coverage and ordered preview filenames before fetching",
         { status: 200 },
       );
     });
-    const document = parseMarkdown("# 标题");
+    const document = parseMarkdown("# 标题", { id: VLM_DOCUMENT_ID });
     const config = { baseUrl: "http://localhost", model: "mock", expectedPageCount: 3 };
     const cases = [
       { paths: previews.slice(0, 2), expectedPageCount: 3, error: /2 previews.*3/ },
@@ -167,6 +178,13 @@ test("VLM validates PDF coverage and ordered preview filenames before fetching",
       { paths: [previews[0], previews[0]], expectedPageCount: 2, error: /page-2\.png/ },
       { paths: [previews[1], previews[0]], expectedPageCount: 2, error: /page-1\.png/ },
       { paths: [previews[0], join(directory, "other-2.png")], expectedPageCount: 2, error: /page-2\.png/ },
+      // Pages of two renders of the same document (two output hashes) are not one page set.
+      { paths: [previews[0], vlmPreview(directory, 2, `${VLM_DOCUMENT_ID}-ffffffffffff`)], expectedPageCount: 2, error: /one render/ },
+      // Correct numbering under another document id is another document's preview.
+      { paths: [vlmPreview(directory, 1, "other-doc-0123456789ab")], expectedPageCount: 1, error: /document vlm-critic-doc/ },
+      // The bare name the engine never writes, and zero padding, are not page previews.
+      { paths: [join(directory, "page-1.png")], expectedPageCount: 1, error: /page-1\.png/ },
+      { paths: [vlmPreview(directory, 1).replace("-page-1.png", "-page-01.png")], expectedPageCount: 1, error: /page-1\.png/ },
     ];
     for (const item of cases) {
       await assert.rejects(
@@ -180,16 +198,55 @@ test("VLM validates PDF coverage and ordered preview filenames before fetching",
   }
 });
 
+test("the page previews of a real render pass the VLM naming gate unchanged", async (t) => {
+  // The engine and the VLM gate each define the preview file name; only a real render proves the two agree.
+  const root = findProjectRoot();
+  const assetRoot = resolve(root, "examples");
+  const output = resolve(root, ".editorial/test-output/vlm-naming.pdf");
+  const rendered = await renderMarkdownAsync(readFileSync(resolve(assetRoot, "deck.md"), "utf8"), {}, { root, assetRoot, output });
+  assert.ok(rendered.previewPaths.length >= 2);
+
+  const requests: Array<{ images: number; allPng: boolean }> = [];
+  t.mock.method(globalThis, "fetch", async (_url: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as { messages: Array<{ content: Array<{ type: string; image_url?: { url: string } }> }> };
+    const images = body.messages[0].content.filter((part) => part.type === "image_url");
+    requests.push({
+      images: images.length,
+      allPng: images.every((part) => Buffer.from(part.image_url?.url.split(",")[1] ?? "", "base64").subarray(0, 4)
+        .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))),
+    });
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: JSON.stringify({ score: 100, issues: [], summary: "pass" }) } }] }),
+      { status: 200 },
+    );
+  });
+
+  const report = await runVlmCritic(rendered.renderedDocument, rendered.previewPaths, {
+    baseUrl: "http://localhost",
+    model: "mock",
+    expectedPageCount: rendered.pageCount,
+  });
+  assert.equal(requests.length, 1, "a real render's previews must reach the VLM");
+  assert.equal(requests[0].images, rendered.pageCount);
+  assert.equal(requests[0].allPng, true);
+  assert.equal(report.reviewedPages, rendered.pageCount);
+  assert.equal(report.totalPages, rendered.pageCount);
+
+  const critic = criticDocument(rendered.renderedDocument, { root, assetRoot, pdfPath: output });
+  applyVlmReview(critic, report);
+  assert.equal(critic.visualReview.status, "complete");
+});
+
 test("only full VLM coverage can mark a document publication ready", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "editorial-vlm-coverage-"));
   try {
-    const previews = [join(directory, "page-1.png"), join(directory, "page-2.png")];
+    const previews = [vlmPreview(directory, 1), vlmPreview(directory, 2)];
     previews.forEach((path) => writeFileSync(path, "mock image"));
     t.mock.method(globalThis, "fetch", async () => new Response(
       JSON.stringify({ choices: [{ message: { content: JSON.stringify({ score: 100, issues: [], summary: "pass" }) } }] }),
       { status: 200 },
     ));
-    const document = parseMarkdown("## 一\n\n甲\n\n## 二\n\n乙", { mode: "deck" });
+    const document = parseMarkdown("## 一\n\n甲\n\n## 二\n\n乙", { id: VLM_DOCUMENT_ID, mode: "deck" });
     const root = findProjectRoot();
     const config = { baseUrl: "http://localhost", model: "mock", expectedPageCount: 2 };
 

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -272,5 +274,105 @@ test("MCP rejects tool paths that escape the workspace through a junction", asyn
     assert.equal(existsSync(linkPath), false, "junction link must be removed");
     assert.equal(existsSync(outsideDir), true, "external target directory must survive junction removal");
     rmSync(outsideDir, { recursive: true, force: true });
+  }
+});
+
+test("MCP sends every page of a real render to the configured VLM", async (t) => {
+  const root = findProjectRoot();
+  const requests: Array<{ model: unknown; images: number; allPng: boolean }> = [];
+  let hits = 0;
+  // Loopback stand-in for an OpenAI-compatible endpoint: nothing leaves this machine. The first
+  // request passes, every later one fails, so both outcomes are observed through the real tool.
+  const vlm = createServer((request, response) => {
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk: string) => { body += chunk; });
+    request.on("end", () => {
+      hits += 1;
+      if (hits > 1) {
+        response.writeHead(500, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ error: { message: "mock failure" } }));
+        return;
+      }
+      const payload = JSON.parse(body) as {
+        model: unknown;
+        messages: Array<{ content: Array<{ type: string; image_url?: { url: string } }> }>;
+      };
+      const images = payload.messages[0].content.filter((part) => part.type === "image_url");
+      requests.push({
+        model: payload.model,
+        images: images.length,
+        allPng: images.every((part) => Buffer.from(part.image_url?.url.split(",")[1] ?? "", "base64").subarray(0, 4)
+          .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))),
+      });
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ score: 96, issues: [], summary: "通过" }) } }] }));
+    });
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      vlm.once("error", reject);
+      vlm.listen(0, "127.0.0.1", () => {
+        vlm.off("error", reject);
+        resolve();
+      });
+    });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code ?? "unknown";
+    if (code === "EPERM" || code === "EACCES") {
+      t.skip(`cannot listen on loopback in this sandbox (${code}); VLM transport test skipped: ${(error as Error).message}`);
+      return;
+    }
+    throw error;
+  }
+  const port = (vlm.address() as AddressInfo).port;
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: ["--experimental-strip-types", "packages/mcp-server/src/server.ts"],
+    cwd: root,
+    env: {
+      ...process.env,
+      EDITORIAL_WORKSPACE: root,
+      EDITORIAL_VLM_BASE_URL: `http://127.0.0.1:${port}/v1`,
+      EDITORIAL_VLM_MODEL: "mock-vlm",
+    },
+    stderr: "pipe",
+  });
+  const client = new Client({ name: "editorial-engine-vlm-test", version: "0.1.0" }, { capabilities: {} });
+  await client.connect(transport);
+  const textOf = (result: unknown): string => {
+    const content = ((result as { content?: unknown }).content ?? []) as Array<{ type: string; text?: string }>;
+    return content.find((item) => item.type === "text")?.text ?? "";
+  };
+  const arguments_ = {
+    doc_id: "mcp-vlm-test",
+    markdown: "## 一\n\n甲\n\n## 二\n\n乙\n\n## 三\n\n丙",
+    mode: "deck",
+    output: ".editorial/test-output/mcp-vlm.pdf",
+    enable_vlm: true,
+  };
+  try {
+    const reviewed = JSON.parse(textOf(await client.callTool({ name: "render_editorial_pdf", arguments: arguments_ })));
+    assert.equal(reviewed.pageCount, 3);
+    assert.equal(reviewed.vlm.requested, true);
+    assert.equal(reviewed.vlm.configured, true);
+    assert.equal(reviewed.vlm.status, "complete", `VLM error: ${reviewed.vlm.error}`);
+    assert.equal(reviewed.vlm.report.reviewedPages, reviewed.pageCount);
+    assert.equal(reviewed.critic.visualReview.status, "complete");
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].model, "mock-vlm");
+    assert.equal(requests[0].images, reviewed.previewPaths.length, "every page preview must be submitted once");
+    assert.equal(requests[0].allPng, true);
+    assert.equal(hits, 1);
+
+    const failed = JSON.parse(textOf(await client.callTool({ name: "render_editorial_pdf", arguments: arguments_ })));
+    assert.equal(failed.vlm.status, "error");
+    assert.match(failed.vlm.error, /VLM request failed: 500/);
+    assert.equal(failed.critic.visualReview.status, "not-run", "a failed review must not count as a review");
+    assert.equal(failed.critic.publicationReady, false);
+    assert.equal(hits, 2, "the failed review must have been attempted once");
+  } finally {
+    await client.close();
+    await new Promise<void>((resolve) => vlm.close(() => resolve()));
   }
 });

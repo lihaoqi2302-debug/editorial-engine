@@ -1,0 +1,7 @@
+# Keep the working tree byte-identical on every platform: corpus hashes, Typst sources and pixel
+# manifests are compared across Windows/macOS/Linux, so nothing may be rewritten to CRLF on checkout.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+*.ttf binary
+*.otf binary

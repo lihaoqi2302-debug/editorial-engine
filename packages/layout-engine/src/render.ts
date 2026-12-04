@@ -469,12 +469,11 @@ export async function renderDocumentAsync(
   const document = editorialDocumentSchema.parse(documentInput);
   const root = realWorkspaceRoot(findProjectRoot(options.root ?? process.cwd()));
   const output = options.output ?? resolve(root, "dist", `${document.id}.pdf`);
-  // Internal single-slide probes already run inside replaceDeckSlide's output queue.
-  // Entering another queue for their temporary PDF would serialize unrelated work.
-  if (options.deckSlide !== undefined) {
-    return await renderPassAsync(document, options, true);
-  }
-  return await withOutputQueue(root, output, async () => await renderPassAsync(document, options, false));
+  // A single-slide render writes the same output PDF, AST and preview names as a full render, so it
+  // takes the same queue. `replaceDeckSlide` renders its private probe through `renderPassAsync`
+  // instead: it already holds the queue of the document it patches.
+  return await withOutputQueue(root, output, async () =>
+    await renderPassAsync(document, options, options.deckSlide !== undefined));
 }
 
 /** Serializes work sharing a final output, including its previews and AST sidecars. */
@@ -1048,13 +1047,14 @@ export async function replaceDeckSlide(
 
   const taskId = newRenderTaskId(document, { ...options, output: pdfPath, deckSlide: slideNumber });
   const singlePdfPath = assertWithinWorkspace(root, resolve(root, ".editorial/tmp", taskId, `${document.id}-slide-${slideNumber}-hot.pdf`), "hot-patch output");
-  // Target-slide render also uses the async path: measurement and compilation overlap.
-  const rendered = await renderDocumentAsync(document, {
+  // Target-slide render: measurement and compilation overlap. It goes straight to the pass pipeline
+  // because this function already holds the output queue the public entry point would wait for.
+  const rendered = await renderPassAsync(document, {
     ...options,
     root,
     output: singlePdfPath,
     deckSlide: slideNumber,
-  });
+  }, true);
   const targetMeasurement = rendered.deckMeasurements?.find((item) => item.slide === slideNumber)
     ?? rendered.deckMeasurements?.[0];
   if (targetMeasurement && (targetMeasurement.overflowPt > 0.01 || targetMeasurement.titleOverflowPt > 0.01)) {
@@ -1099,10 +1099,13 @@ export async function replaceDeckSlide(
   }
   const previewPaths: string[] = [];
   const previewId = createHash("sha256").update(pdfPath).digest("hex").slice(0, 12);
+  const pagePreviewPath = assertWithinWorkspace(root, resolve(dirname(pdfPath), `${document.id}-${previewId}-page-${slideNumber}.png`), "preview output");
   if (rendered.previewPaths[0]) {
-    const previewPath = assertWithinWorkspace(root, resolve(dirname(pdfPath), `${document.id}-${previewId}-page-${slideNumber}.png`), "preview output");
-    copyFileSync(rendered.previewPaths[0], previewPath);
-    previewPaths.push(previewPath);
+    copyFileSync(rendered.previewPaths[0], pagePreviewPath);
+    previewPaths.push(pagePreviewPath);
+  } else if (existsSync(pagePreviewPath)) {
+    // Without a fresh PNG the replaced page's old preview would keep showing the previous slide.
+    unlinkSync(pagePreviewPath);
   }
 
   return {

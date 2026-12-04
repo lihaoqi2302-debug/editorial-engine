@@ -26,6 +26,13 @@ export interface VlmConfig {
   expectedPageCount: number;
 }
 
+/**
+ * A page preview as the layout engine writes it (see `previewId` in `render.ts`):
+ * `<document id>-<output hash>-page-<n>.png`. The prefix is greedy, so the page number is always
+ * the last `-page-<n>` group even for an id that itself contains `-page-`.
+ */
+const PREVIEW_NAME = /^(.+)-page-(\d+)\.png$/;
+
 function dataUrl(path: string): string {
   const extension = path.toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
   return `data:${extension};base64,${readFileSync(path).toString("base64")}`;
@@ -71,12 +78,22 @@ export async function runVlmCritic(
   if (previewPaths.length !== config.expectedPageCount) {
     throw new Error(`VLM received ${previewPaths.length} previews but the PDF has ${config.expectedPageCount} pages`);
   }
+  // One complete page set means: every position carries its own page number (so no page is missing,
+  // duplicated or out of order) and every position comes from the same render of this document.
+  // Comparing against the bare `page-<n>.png` once rejected every real render before any request.
+  const previewIds = new Set<string>();
   previewPaths.forEach((path, index) => {
-    const expectedName = `page-${index + 1}.png`;
-    if (basename(path) !== expectedName) {
-      throw new Error(`VLM previews must be complete, unique, ordered PNGs; expected ${expectedName} at position ${index + 1}`);
+    const name = basename(path);
+    const match = PREVIEW_NAME.exec(name);
+    if (!match || match[2] !== String(index + 1)) {
+      throw new Error(`VLM previews must be complete, unique, ordered PNGs; expected ...-page-${index + 1}.png at position ${index + 1}, got ${name}`);
     }
+    previewIds.add(match[1]);
   });
+  const previewId = [...previewIds][0] ?? "";
+  if (previewIds.size !== 1 || !previewId.startsWith(`${document.id}-`)) {
+    throw new Error(`VLM previews must be the pages of document ${document.id} from one render; got ${[...previewIds].join(", ") || "none"}`);
+  }
   const maxPages = config.maxPages ?? 12;
   if (!Number.isInteger(maxPages) || maxPages < 1) throw new Error("VLM maxPages must be a positive integer");
   const pages = previewPaths.slice(0, maxPages);

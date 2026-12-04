@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { PDFDocument, PDFRawStream } from "pdf-lib";
 import type { EditorialDocument } from "@editorial/semantic-schema";
-import { findProjectRoot, renderDocument, replaceDeckSlide } from "../src/index.ts";
+import { findProjectRoot, renderDocument, renderDocumentAsync, replaceDeckSlide } from "../src/index.ts";
 import { parseMarkdown } from "../src/markdown.ts";
 
 async function pageContentHashes(pdfPath: string): Promise<string[]> {
@@ -120,4 +120,31 @@ test("hot replacement falls back when neighboring slide layouts would drift", as
   assert.equal(result.hotPatch?.applied, false);
   assert.equal(result.hotPatch?.reason, "layout-drift");
   assert.equal(result.pageScope, "document");
+});
+
+test("hot replacement keeps the page previews truthful with and without preview rendering", async () => {
+  const root = findProjectRoot();
+  const document = parseMarkdown(sample, { id: "hot-preview", mode: "deck" });
+  const output = resolve(root, ".editorial/test-output/hot-preview.pdf");
+  const full = await renderDocumentAsync(document, { root, assetRoot: root, output });
+  assert.equal(full.previewPaths.length, full.pageCount);
+  const digest = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
+  const untouchedBefore = [full.previewPaths[0], full.previewPaths[2]].map(digest);
+  const replacedBefore = digest(full.previewPaths[1]);
+
+  // No preview rendering: the replaced page's old PNG would keep showing the previous slide.
+  const patched = replaceParagraphText(full.renderedDocument, "简短二", "替换后的第二页正文");
+  const withoutPreview = await replaceDeckSlide(patched, 2, { root, assetRoot: root, output, preview: false });
+  assert.equal(withoutPreview.hotPatch?.applied, true);
+  assert.deepEqual(withoutPreview.previewPaths, []);
+  assert.equal(existsSync(full.previewPaths[1]), false, "the replaced page's stale preview must not survive");
+  [full.previewPaths[0], full.previewPaths[2]].forEach((path) => assert.ok(existsSync(path), "untouched pages keep their previews"));
+
+  // With preview rendering: only the replaced page gets a new PNG, the other two are byte-identical.
+  const withPreview = await replaceDeckSlide(patched, 2, { root, assetRoot: root, output });
+  assert.equal(withPreview.hotPatch?.applied, true);
+  assert.equal(withPreview.previewPaths.length, 1);
+  assert.equal(withPreview.previewPaths[0], full.previewPaths[1]);
+  assert.notEqual(digest(withPreview.previewPaths[0]), replacedBefore, "the replaced page preview must show the new slide");
+  assert.deepEqual([full.previewPaths[0], full.previewPaths[2]].map(digest), untouchedBefore);
 });
