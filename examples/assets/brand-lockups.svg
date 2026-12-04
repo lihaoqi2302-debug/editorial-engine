@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600" viewBox="0 0 1600 600" role="img" aria-labelledby="title desc">
+  <title id="title">澄屿品牌标志组合与禁用示例</title>
+  <desc id="desc">主标志的横版、竖版和单色组合，以及拉伸、投影和错误用色的禁用示例。</desc>
+  <rect width="1600" height="600" fill="#F8F9FA"/>
+  <g stroke="#C9D0D8" fill="none"><path d="M800 0v600M0 300h1600"/></g>
+  <g font-family="Arial, sans-serif" font-size="19" fill="#4E5663" letter-spacing="2">
+    <text x="45" y="48">01 / HORIZONTAL</text><text x="845" y="48">02 / STACKED</text>
+    <text x="45" y="348">03 / ONE COLOR</text><text x="845" y="348">04 / NEVER ALTER</text>
+  </g>
+  <g transform="translate(120 105)">
+    <circle cx="65" cy="65" r="65" fill="#ECEFF3"/>
+    <path d="M0 65h130" stroke="#181A1F" stroke-width="10"/>
+    <path d="M15 65a50 50 0 0 1 100 0z" fill="#2B5B84"/>
+    <path d="M20 88h90M32 105h66" stroke="#181A1F" stroke-width="7"/>
+    <text x="170" y="83" font-family="Arial, sans-serif" font-size="63" font-weight="700" fill="#181A1F">ISLE / 澄屿</text>
+  </g>
+  <g transform="translate(1060 80)">
+    <circle cx="85" cy="65" r="65" fill="#ECEFF3"/>
+    <path d="M20 65h130" stroke="#181A1F" stroke-width="10"/>
+    <path d="M35 65a50 50 0 0 1 100 0z" fill="#2B5B84"/>
+    <path d="M40 88h90M52 105h66" stroke="#181A1F" stroke-width="7"/>
+    <text x="8" y="185" font-family="Arial, sans-serif" font-size="48" font-weight="700" fill="#181A1F">ISLE</text>
+  </g>
+  <g transform="translate(120 405)">
+    <circle cx="65" cy="65" r="65" fill="none" stroke="#181A1F" stroke-width="5"/>
+    <path d="M0 65h130" stroke="#181A1F" stroke-width="10"/>
+    <path d="M15 65a50 50 0 0 1 100 0z" fill="#181A1F"/>
+    <text x="170" y="83" font-family="Arial, sans-serif" font-size="63" font-weight="700" fill="#181A1F">ISLE / 澄屿</text>
+  </g>
+  <g transform="translate(880 420)" font-family="Arial, sans-serif" fill="#181A1F">
+    <text x="0" y="70" font-size="58" font-weight="700" transform="scale(1.45 .7)">ISLE</text>
+    <path d="M-10 5l160 115M150 5L-10 120" stroke="#D47253" stroke-width="6"/>
+    <text x="240" y="40" font-size="62" font-weight="700" fill="#B85032">ISLE</text>
+    <path d="M230 0l180 120M410 0L230 120" stroke="#D47253" stroke-width="6"/>
+    <text x="490" y="55" font-size="23" fill="#4E5663">不拉伸 / 不换色</text>
+    <text x="490" y="92" font-size="23" fill="#4E5663">不加效果</text>
+  </g>
+</svg>

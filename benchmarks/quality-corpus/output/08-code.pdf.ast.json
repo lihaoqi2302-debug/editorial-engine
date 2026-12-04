@@ -1,0 +1,26 @@
+{
+  "id": "08-code",
+  "title": "代码块",
+  "mode": "deck",
+  "theme": "dark",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-320288266fba",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "最小调用"
+        }
+      ]
+    },
+    {
+      "id": "code-e1549d10dc97",
+      "type": "code",
+      "lang": "ts",
+      "text": "const ready = errors.length === 0;\nconsole.log({ ready });"
+    }
+  ]
+}

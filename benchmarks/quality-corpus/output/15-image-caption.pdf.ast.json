@@ -1,0 +1,36 @@
+{
+  "id": "15-image-caption",
+  "title": "SVG 应用图",
+  "mode": "deck",
+  "theme": "paper",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-2dce7dc4e3ea",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "品牌应用"
+        }
+      ]
+    },
+    {
+      "id": "image-c7a0be80e657",
+      "type": "image",
+      "src": "assets/brand-applications.svg",
+      "alt": "品牌应用"
+    },
+    {
+      "id": "paragraph-df7ca14200df",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "所有图像均从项目本地资产目录读取。"
+        }
+      ]
+    }
+  ]
+}

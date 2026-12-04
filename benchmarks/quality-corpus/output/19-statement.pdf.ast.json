@@ -1,0 +1,20 @@
+{
+  "id": "19-statement",
+  "title": "宣言页",
+  "mode": "deck",
+  "theme": "dark",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-1ec6ef438df9",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "少即是清晰"
+        }
+      ]
+    }
+  ]
+}

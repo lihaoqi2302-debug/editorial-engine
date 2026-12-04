@@ -1,0 +1,30 @@
+{
+  "id": "06-quote",
+  "title": "引文",
+  "mode": "deck",
+  "theme": "swiss",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-2f4ce60d4d5d",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "设计立场"
+        }
+      ]
+    },
+    {
+      "id": "quote-c47228b2d0bc",
+      "type": "quote",
+      "runs": [
+        {
+          "type": "text",
+          "text": "好的约束让内容更清晰，而不是让版面更单调。"
+        }
+      ]
+    }
+  ]
+}

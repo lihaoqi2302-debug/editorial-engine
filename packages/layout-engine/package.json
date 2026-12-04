@@ -1,0 +1,17 @@
+{
+  "name": "@editorial/layout-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@editorial/charts": "0.1.0",
+    "@editorial/primitives": "0.1.0",
+    "@editorial/semantic-schema": "0.1.0",
+    "@editorial/tokens": "0.1.0",
+    "markdown-it": "15.0.3",
+    "pdf-lib": "1.17.1"
+  }
+}

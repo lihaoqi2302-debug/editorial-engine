@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="510" viewBox="0 0 1600 510" role="img" aria-labelledby="title desc">
+  <title id="title">澄屿品牌标准色板</title>
+  <desc id="desc">雾白、潮蓝、墨黑、岩灰和珊橘五个标准色及建议占比。</desc>
+  <rect width="1600" height="510" fill="#F8F9FA"/>
+  <g>
+    <rect x="0" width="560" height="510" fill="#ECEFF3"/>
+    <rect x="560" width="480" height="510" fill="#2B5B84"/>
+    <rect x="1040" width="320" height="510" fill="#181A1F"/>
+    <rect x="1360" width="160" height="510" fill="#4E5663"/>
+    <rect x="1520" width="80" height="510" fill="#D47253"/>
+  </g>
+  <g font-family="Arial, sans-serif">
+    <g fill="#181A1F">
+      <text x="32" y="72" font-size="18" letter-spacing="3">01 / MIST</text>
+      <text x="32" y="404" font-size="34" font-weight="700">雾白 60%</text>
+      <text x="32" y="444" font-size="23">#ECEFF3 · C 6 M 3 Y 3 K 0</text>
+      <text x="32" y="477" font-size="20">Canvas / breathing room</text>
+    </g>
+    <g fill="#F8F9FA">
+      <text x="592" y="72" font-size="18" letter-spacing="3">02 / TIDE</text>
+      <text x="592" y="404" font-size="34" font-weight="700">潮蓝 20%</text>
+      <text x="592" y="444" font-size="23">#2B5B84 · C 86 M 62 Y 28 K 10</text>
+      <text x="592" y="477" font-size="20">Navigation / information</text>
+    </g>
+    <g fill="#F8F9FA">
+      <text x="1072" y="72" font-size="18" letter-spacing="3">03 / INK</text>
+      <text x="1072" y="404" font-size="34" font-weight="700">墨黑 12%</text>
+      <text x="1072" y="444" font-size="23">#181A1F</text>
+      <text x="1072" y="477" font-size="20">Text / contrast</text>
+    </g>
+    <text x="1384" y="72" font-size="18" fill="#F8F9FA" letter-spacing="2">04</text>
+    <text x="1384" y="410" font-size="27" fill="#F8F9FA" font-weight="700">岩灰 6%</text>
+    <text x="1384" y="450" font-size="21" fill="#F8F9FA">#4E5663</text>
+    <text x="1534" y="72" font-size="18" fill="#181A1F">05</text>
+    <text x="1534" y="400" font-size="26" fill="#181A1F" font-weight="700" transform="rotate(-90 1534 400)">珊橘 2%</text>
+    <text x="1568" y="478" font-size="18" fill="#181A1F" transform="rotate(-90 1568 478)">#D47253</text>
+  </g>
+</svg>

@@ -1,0 +1,26 @@
+{
+  "id": "13-svg-image",
+  "title": "合法 SVG 图片",
+  "mode": "deck",
+  "theme": "paper",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-e3070ee0ea2e",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "本地架构图"
+        }
+      ]
+    },
+    {
+      "id": "image-f4a0169499cd",
+      "type": "image",
+      "src": "assets/architecture.svg",
+      "alt": "架构示意"
+    }
+  ]
+}

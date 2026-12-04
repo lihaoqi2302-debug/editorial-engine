@@ -1,0 +1,27 @@
+{
+  "id": "14-svg-diagram",
+  "title": "SVG 图解",
+  "mode": "deck",
+  "theme": "swiss",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-e47dbdba3a31",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "品牌网格"
+        }
+      ]
+    },
+    {
+      "id": "diagram-37bbddac365d",
+      "type": "diagram",
+      "kind": "svg",
+      "title": "品牌网格",
+      "src": "assets/brand-grid.svg"
+    }
+  ]
+}

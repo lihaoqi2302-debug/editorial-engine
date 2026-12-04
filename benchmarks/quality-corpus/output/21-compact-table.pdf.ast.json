@@ -1,0 +1,42 @@
+{
+  "id": "21-compact-table",
+  "title": "紧凑表格",
+  "mode": "deck",
+  "theme": "swiss",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-e631432261b1",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "状态表"
+        }
+      ]
+    },
+    {
+      "id": "table-ee3ebb24673a",
+      "type": "table",
+      "headers": [
+        "项目",
+        "状态"
+      ],
+      "rows": [
+        [
+          "文本",
+          "正常"
+        ],
+        [
+          "图解",
+          "正常"
+        ],
+        [
+          "资源",
+          "离线"
+        ]
+      ]
+    }
+  ]
+}

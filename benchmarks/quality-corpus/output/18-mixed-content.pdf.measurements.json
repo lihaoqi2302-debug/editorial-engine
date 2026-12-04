@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "source": "typst-context-measure",
+  "protocol": "eval",
+  "unit": "pt",
+  "minWhitespaceRatio": 0.45,
+  "measurementDurationMs": 87,
+  "slides": [
+    {
+      "slide": 1,
+      "layout": "evidence",
+      "titleHeight": 44.61358267716536,
+      "bodyHeight": 99.65317322834646,
+      "bodyWidth": 642.5206299212598,
+      "availableHeight": 466.2992125984252,
+      "bodyAvailableHeight": 466.2992125984252,
+      "titleOverflowPt": 0,
+      "contentHeight": 99.65317322834646,
+      "fillRatio": 0.21371079027355624,
+      "whitespaceRatio": 0.7862892097264438,
+      "overflowPt": 0
+    }
+  ]
+}

@@ -1,0 +1,872 @@
+{
+  "total": 25,
+  "pass": 25,
+  "rate": 1,
+  "errors": 0,
+  "warnings": 15,
+  "expectationMismatches": 0,
+  "outputDir": "benchmarks/quality-corpus/output",
+  "cases": [
+    {
+      "id": "01-normal-text",
+      "mode": "deck",
+      "path": "01-normal-text.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 12717,
+        "durationMs": 122,
+        "measurementDurationMs": 86,
+        "characters": 37,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 33,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "02-inline-emphasis",
+      "mode": "deck",
+      "path": "02-inline-emphasis.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 20208,
+        "durationMs": 126,
+        "measurementDurationMs": 84,
+        "characters": 51,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 47,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "03-bullet-list",
+      "mode": "deck",
+      "path": "03-bullet-list.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 12070,
+        "durationMs": 127,
+        "measurementDurationMs": 86,
+        "characters": 28,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 24,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "04-ordered-list",
+      "mode": "deck",
+      "path": "04-ordered-list.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 13068,
+        "durationMs": 126,
+        "measurementDurationMs": 84,
+        "characters": 32,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 28,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "05-table",
+      "mode": "deck",
+      "path": "05-table.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 17745,
+        "durationMs": 124,
+        "measurementDurationMs": 88,
+        "characters": 43,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 41,
+        "slideLayouts": [
+          "evidence"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "06-quote",
+      "mode": "deck",
+      "path": "06-quote.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [
+        {
+          "id": "slide-whitespace-1",
+          "status": "warn",
+          "message": "第 1 页留白 33.7%，低于 45.0%"
+        }
+      ],
+      "metrics": {
+        "score": 95,
+        "status": "warn",
+        "pageCount": 1,
+        "pdfBytes": 11026,
+        "durationMs": 115,
+        "measurementDurationMs": 87,
+        "characters": 27,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 25,
+        "slideLayouts": [
+          "statement"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "07-callout-note",
+      "mode": "deck",
+      "path": "07-callout-note.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [
+        {
+          "id": "slide-whitespace-1",
+          "status": "warn",
+          "message": "第 1 页留白 33.7%，低于 45.0%"
+        }
+      ],
+      "metrics": {
+        "score": 95,
+        "status": "warn",
+        "pageCount": 1,
+        "pdfBytes": 13826,
+        "durationMs": 117,
+        "measurementDurationMs": 87,
+        "characters": 48,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 45,
+        "slideLayouts": [
+          "statement"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "08-code",
+      "mode": "deck",
+      "path": "08-code.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 14587,
+        "durationMs": 119,
+        "measurementDurationMs": 78,
+        "characters": 57,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 54,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "09-flow-diagram",
+      "mode": "deck",
+      "path": "09-flow-diagram.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 10498,
+        "durationMs": 124,
+        "measurementDurationMs": 88,
+        "characters": 15,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 12,
+        "slideLayouts": [
+          "evidence"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "10-flow-branches",
+      "mode": "deck",
+      "path": "10-flow-branches.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 10187,
+        "durationMs": 117,
+        "measurementDurationMs": 84,
+        "characters": 17,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 13,
+        "slideLayouts": [
+          "evidence"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "11-long-title",
+      "mode": "deck",
+      "path": "11-long-title.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 15966,
+        "durationMs": 119,
+        "measurementDurationMs": 84,
+        "characters": 63,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 58,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "12-exactly-120",
+      "mode": "deck",
+      "path": "12-exactly-120.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 8897,
+        "durationMs": 121,
+        "measurementDurationMs": 83,
+        "characters": 127,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 120,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "13-svg-image",
+      "mode": "deck",
+      "path": "13-svg-image.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [
+        {
+          "id": "slide-whitespace-1",
+          "status": "warn",
+          "message": "第 1 页留白 31.8%，低于 45.0%"
+        }
+      ],
+      "metrics": {
+        "score": 95,
+        "status": "warn",
+        "pageCount": 1,
+        "pdfBytes": 23500,
+        "durationMs": 151,
+        "measurementDurationMs": 103,
+        "characters": 16,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 9,
+        "slideLayouts": [
+          "evidence"
+        ],
+        "images": 1,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "14-svg-diagram",
+      "mode": "deck",
+      "path": "14-svg-diagram.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [
+        {
+          "id": "slide-whitespace-1",
+          "status": "warn",
+          "message": "第 1 页留白 27.1%，低于 45.0%"
+        }
+      ],
+      "metrics": {
+        "score": 95,
+        "status": "warn",
+        "pageCount": 1,
+        "pdfBytes": 19517,
+        "durationMs": 132,
+        "measurementDurationMs": 94,
+        "characters": 13,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 8,
+        "slideLayouts": [
+          "evidence"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "15-image-caption",
+      "mode": "deck",
+      "path": "15-image-caption.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [
+        {
+          "id": "slide-whitespace-1",
+          "status": "warn",
+          "message": "第 1 页留白 31.9%，低于 45.0%"
+        }
+      ],
+      "metrics": {
+        "score": 95,
+        "status": "warn",
+        "pageCount": 1,
+        "pdfBytes": 22137,
+        "durationMs": 128,
+        "measurementDurationMs": 93,
+        "characters": 31,
+        "nodes": 3,
+        "slides": 1,
+        "maxSlideCharacters": 25,
+        "slideLayouts": [
+          "evidence"
+        ],
+        "images": 1,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "16-dark-quote",
+      "mode": "deck",
+      "path": "16-dark-quote.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [
+        {
+          "id": "slide-whitespace-1",
+          "status": "warn",
+          "message": "第 1 页留白 33.7%，低于 45.0%"
+        }
+      ],
+      "metrics": {
+        "score": 95,
+        "status": "warn",
+        "pageCount": 1,
+        "pdfBytes": 10207,
+        "durationMs": 124,
+        "measurementDurationMs": 91,
+        "characters": 33,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 27,
+        "slideLayouts": [
+          "statement"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "17-divider",
+      "mode": "deck",
+      "path": "17-divider.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 10316,
+        "durationMs": 113,
+        "measurementDurationMs": 80,
+        "characters": 23,
+        "nodes": 4,
+        "slides": 1,
+        "maxSlideCharacters": 20,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "18-mixed-content",
+      "mode": "deck",
+      "path": "18-mixed-content.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 15898,
+        "durationMs": 114,
+        "measurementDurationMs": 87,
+        "characters": 36,
+        "nodes": 3,
+        "slides": 1,
+        "maxSlideCharacters": 32,
+        "slideLayouts": [
+          "evidence"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "19-statement",
+      "mode": "deck",
+      "path": "19-statement.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [
+        {
+          "id": "slide-whitespace-1",
+          "status": "warn",
+          "message": "第 1 页留白 42.3%，低于 45.0%"
+        }
+      ],
+      "metrics": {
+        "score": 95,
+        "status": "warn",
+        "pageCount": 1,
+        "pdfBytes": 6184,
+        "durationMs": 103,
+        "measurementDurationMs": 75,
+        "characters": 8,
+        "nodes": 1,
+        "slides": 1,
+        "maxSlideCharacters": 5,
+        "slideLayouts": [
+          "statement"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "20-english-code",
+      "mode": "deck",
+      "path": "20-english-code.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 18353,
+        "durationMs": 117,
+        "measurementDurationMs": 84,
+        "characters": 119,
+        "nodes": 3,
+        "slides": 1,
+        "maxSlideCharacters": 105,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "21-compact-table",
+      "mode": "deck",
+      "path": "21-compact-table.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 12660,
+        "durationMs": 113,
+        "measurementDurationMs": 82,
+        "characters": 23,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 19,
+        "slideLayouts": [
+          "evidence"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "22-heading-list",
+      "mode": "deck",
+      "path": "22-heading-list.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 12448,
+        "durationMs": 116,
+        "measurementDurationMs": 86,
+        "characters": 29,
+        "nodes": 3,
+        "slides": 1,
+        "maxSlideCharacters": 24,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "23-short-paragraphs",
+      "mode": "deck",
+      "path": "23-short-paragraphs.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 12394,
+        "durationMs": 118,
+        "measurementDurationMs": 88,
+        "characters": 41,
+        "nodes": 4,
+        "slides": 1,
+        "maxSlideCharacters": 38,
+        "slideLayouts": [
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "24-local-palette",
+      "mode": "deck",
+      "path": "24-local-palette.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [],
+      "metrics": {
+        "score": 100,
+        "status": "pass",
+        "pageCount": 1,
+        "pdfBytes": 16827,
+        "durationMs": 125,
+        "measurementDurationMs": 87,
+        "characters": 15,
+        "nodes": 2,
+        "slides": 1,
+        "maxSlideCharacters": 8,
+        "slideLayouts": [
+          "evidence"
+        ],
+        "images": 1,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 0,
+        "reflowChanged": false,
+        "reflowUnresolved": []
+      }
+    },
+    {
+      "id": "25-auto-split",
+      "mode": "deck",
+      "path": "25-auto-split.md",
+      "expectedDirectPass": true,
+      "directPass": true,
+      "expectationMet": true,
+      "failureReasons": [],
+      "errors": [],
+      "warnings": [
+        {
+          "id": "slide-1",
+          "status": "warn",
+          "message": "第 1 页 459 字，超过 120 字阈值"
+        },
+        {
+          "id": "slide-2",
+          "status": "warn",
+          "message": "第 2 页 461 字，超过 120 字阈值"
+        },
+        {
+          "id": "slide-3",
+          "status": "warn",
+          "message": "第 3 页 463 字，超过 120 字阈值"
+        },
+        {
+          "id": "slide-4",
+          "status": "warn",
+          "message": "第 4 页 464 字，超过 120 字阈值"
+        },
+        {
+          "id": "slide-whitespace-1",
+          "status": "warn",
+          "message": "第 1 页留白 25.4%，低于 45.0%"
+        },
+        {
+          "id": "slide-whitespace-2",
+          "status": "warn",
+          "message": "第 2 页留白 25.4%，低于 45.0%"
+        },
+        {
+          "id": "slide-whitespace-3",
+          "status": "warn",
+          "message": "第 3 页留白 25.4%，低于 45.0%"
+        },
+        {
+          "id": "slide-whitespace-4",
+          "status": "warn",
+          "message": "第 4 页留白 25.4%，低于 45.0%"
+        }
+      ],
+      "metrics": {
+        "score": 60,
+        "status": "warn",
+        "pageCount": 4,
+        "pdfBytes": 100695,
+        "durationMs": 120,
+        "measurementDurationMs": 82,
+        "characters": 1854,
+        "nodes": 8,
+        "slides": 4,
+        "maxSlideCharacters": 464,
+        "slideLayouts": [
+          "standard",
+          "standard",
+          "standard",
+          "standard"
+        ],
+        "images": 0,
+        "physicalMeasurementStatus": "complete",
+        "reflowPasses": 2,
+        "reflowChanged": true,
+        "reflowUnresolved": []
+      }
+    }
+  ]
+}

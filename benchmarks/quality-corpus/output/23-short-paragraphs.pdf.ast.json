@@ -1,0 +1,50 @@
+{
+  "id": "23-short-paragraphs",
+  "title": "短段落",
+  "mode": "deck",
+  "theme": "dark",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-dfd8bf4a0a1a",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "留白与节奏"
+        }
+      ]
+    },
+    {
+      "id": "paragraph-3c8b951e98e9",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "第一段只传达一个观点。"
+        }
+      ]
+    },
+    {
+      "id": "paragraph-91629aa76386",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "第二段补充必要的背景。"
+        }
+      ]
+    },
+    {
+      "id": "paragraph-ca8d4dea372c",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "第三段给出明确的行动。"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "id": "18-mixed-content",
+  "title": "混合内容",
+  "mode": "deck",
+  "theme": "paper",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-a35cf22ae0a2",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "结构与证据"
+        }
+      ]
+    },
+    {
+      "id": "list-58310021594d",
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          {
+            "type": "text",
+            "text": "本地资源可定位"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "表格列数保持一致"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "table-91d89a6ad986",
+      "type": "table",
+      "headers": [
+        "检查",
+        "结果"
+      ],
+      "rows": [
+        [
+          "解析",
+          "完成"
+        ],
+        [
+          "排版",
+          "完成"
+        ]
+      ]
+    }
+  ]
+}

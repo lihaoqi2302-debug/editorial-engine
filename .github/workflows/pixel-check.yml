@@ -1,0 +1,47 @@
+name: pixel-check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  render:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: typst-actions/setup-typst@v4
+        with:
+          typst-version: 0.15.1
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run render:all
+      - name: Record deterministic artifact hashes
+        run: node --experimental-strip-types packages/layout-engine/src/pixel-check.ts --write dist --root dist --platform ${{ matrix.os }} --output benchmarks/platforms/${{ matrix.os }}/manifest.json
+      - name: Record that cross-platform comparison is not run
+        run: node --experimental-strip-types packages/layout-engine/src/pixel-check.ts benchmarks/platforms/${{ matrix.os }}/manifest.json --root dist --output benchmarks/platforms/${{ matrix.os }}/comparison.json
+      - name: Upload hashes and comparison status
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixel-hashes-${{ matrix.os }}
+          path: |
+            benchmarks/platforms/${{ matrix.os }}/manifest.json
+            benchmarks/platforms/${{ matrix.os }}/comparison.json
+          if-no-files-found: error
+      - name: Upload rendered PNG and PDF artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-output-${{ matrix.os }}
+          path: |
+            dist/*.png
+            dist/*.pdf
+          if-no-files-found: error

@@ -1,0 +1,30 @@
+{
+  "id": "12-exactly-120",
+  "title": "边界一百二十字",
+  "mode": "deck",
+  "theme": "swiss",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-dc05d7cd380e",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "边界字数"
+        }
+      ]
+    },
+    {
+      "id": "paragraph-814acb62aa8f",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "边界正文字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字"
+        }
+      ]
+    }
+  ]
+}

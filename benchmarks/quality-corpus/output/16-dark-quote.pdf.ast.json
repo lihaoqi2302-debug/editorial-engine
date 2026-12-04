@@ -1,0 +1,30 @@
+{
+  "id": "16-dark-quote",
+  "title": "深色主题引文",
+  "mode": "deck",
+  "theme": "dark",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-0a1332c6af70",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "可复现"
+        }
+      ]
+    },
+    {
+      "id": "quote-89941f37aa5c",
+      "type": "quote",
+      "runs": [
+        {
+          "type": "text",
+          "text": "同一语义、同一字体、同一工具链，应得到同一结果。"
+        }
+      ]
+    }
+  ]
+}

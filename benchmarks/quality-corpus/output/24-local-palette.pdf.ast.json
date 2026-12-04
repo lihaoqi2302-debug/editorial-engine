@@ -1,0 +1,26 @@
+{
+  "id": "24-local-palette",
+  "title": "本地色彩 SVG",
+  "mode": "deck",
+  "theme": "swiss",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-73f76ee1af9b",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "色彩系统"
+        }
+      ]
+    },
+    {
+      "id": "image-96fe66d4fe5f",
+      "type": "image",
+      "src": "assets/brand-palette.svg",
+      "alt": "品牌色板"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="700" viewBox="0 0 1600 700" role="img" aria-labelledby="title desc">
+  <title id="title">澄屿潮汐图形语言</title>
+  <desc id="desc">八列网格中的地平线、半圆岛形和节奏波纹，展示图形的生成方式。</desc>
+  <defs>
+    <clipPath id="poster"><rect x="70" y="70" width="620" height="560"/></clipPath>
+  </defs>
+  <rect width="1600" height="700" fill="#ECEFF3"/>
+  <g stroke="#C9D0D8" stroke-width="1" opacity="0.9">
+    <path d="M70 0v700M250 0v700M430 0v700M610 0v700M790 0v700M970 0v700M1150 0v700M1330 0v700M1510 0v700"/>
+    <path d="M0 70h1600M0 210h1600M0 350h1600M0 490h1600M0 630h1600"/>
+  </g>
+  <g clip-path="url(#poster)">
+    <rect x="70" y="70" width="620" height="560" fill="#F8F9FA"/>
+    <path d="M70 350h620" stroke="#181A1F" stroke-width="24"/>
+    <path d="M160 350a150 150 0 0 1 300 0z" fill="#2B5B84"/>
+    <path d="M160 420h430M210 470h330M250 520h250" stroke="#181A1F" stroke-width="20"/>
+    <rect x="490" y="100" width="170" height="170" fill="#D47253"/>
+  </g>
+  <g font-family="Arial, sans-serif" fill="#181A1F">
+    <text x="800" y="110" font-size="20" fill="#4E5663" letter-spacing="3">THE TIDAL SYSTEM</text>
+    <text x="790" y="215" font-size="78" font-weight="700">ONE HORIZON.</text>
+    <text x="790" y="300" font-size="78" font-weight="700">MANY STORIES.</text>
+    <path d="M800 360h610" stroke="#2B5B84" stroke-width="8"/>
+    <text x="800" y="430" font-size="29">01  地平线：固定的阅读起点</text>
+    <text x="800" y="482" font-size="29">02  岛形：只使用 1/2 或 1/4 圆</text>
+    <text x="800" y="534" font-size="29">03  波纹：三组等差节奏，不作装饰</text>
+    <text x="800" y="600" font-size="22" fill="#4E5663">8-COLUMN GRID / 24 PX BASE UNIT</text>
+  </g>
+</svg>

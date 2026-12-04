@@ -1,0 +1,60 @@
+{
+  "id": "20-english-code",
+  "title": "English and code",
+  "mode": "deck",
+  "theme": "paper",
+  "language": "en",
+  "children": [
+    {
+      "id": "heading-12616efc4fa6",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "Deterministic output"
+        }
+      ]
+    },
+    {
+      "id": "paragraph-da25ef3f8df7",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "Use "
+        },
+        {
+          "type": "strong",
+          "text": "local assets"
+        },
+        {
+          "type": "text",
+          "text": " and explicit checks. The "
+        },
+        {
+          "type": "code",
+          "text": "assetRoot"
+        },
+        {
+          "type": "text",
+          "text": " is "
+        },
+        {
+          "type": "code",
+          "text": "examples"
+        },
+        {
+          "type": "text",
+          "text": "."
+        }
+      ]
+    },
+    {
+      "id": "code-cd532c5cc10f",
+      "type": "code",
+      "lang": "sh",
+      "text": "typst compile input.typ output.pdf"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "id": "03-bullet-list",
+  "title": "无序列表",
+  "mode": "deck",
+  "theme": "paper",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-949de3b08c9d",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "交付原则"
+        }
+      ]
+    },
+    {
+      "id": "list-3d9b65169080",
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          {
+            "type": "text",
+            "text": "语义先于样式"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "离线资产优先"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "每页保留充足留白"
+          }
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@editorial/critic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@editorial/layout-engine": "0.1.0",
+    "@editorial/semantic-schema": "0.1.0",
+    "@editorial/tokens": "0.1.0"
+  }
+}

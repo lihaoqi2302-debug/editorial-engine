@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="720" viewBox="0 0 1600 720" role="img" aria-labelledby="title desc">
+  <title id="title">澄屿品牌标志与安全空间</title>
+  <desc id="desc">由圆形地平线、岛屿和波纹构成的澄屿标志，下方标注安全空间规则。</desc>
+  <rect width="1600" height="720" fill="#ECEFF3"/>
+  <g fill="none" stroke="#C9D0D8" stroke-width="1" stroke-dasharray="8 8">
+    <rect x="110" y="70" width="460" height="460"/>
+    <path d="M90 90h40M110 70v40M550 70v40M530 90h40M90 510h40M110 490v40M550 490v40M530 510h40"/>
+  </g>
+  <g transform="translate(205 165)">
+    <circle cx="135" cy="135" r="135" fill="#F8F9FA"/>
+    <path d="M0 135h270" stroke="#181A1F" stroke-width="20"/>
+    <path d="M35 135c30-66 85-98 155-98 43 0 72 15 98 45-54 0-95 17-125 53z" fill="#2B5B84"/>
+    <path d="M40 180h190M70 215h130" stroke="#181A1F" stroke-width="16"/>
+  </g>
+  <g fill="#181A1F" font-family="Arial, sans-serif">
+    <text x="665" y="225" font-size="104" font-weight="700" letter-spacing="4">ISLE / 澄屿</text>
+    <text x="670" y="282" font-size="26" letter-spacing="6">CULTURE BY THE WATER</text>
+  </g>
+  <path d="M665 330h790" stroke="#2B5B84" stroke-width="8"/>
+  <g fill="#181A1F" font-family="Arial, sans-serif" font-size="26">
+    <text x="665" y="395" font-weight="700">CLEAR SPACE = X</text>
+    <text x="665" y="440">X = 1/4 symbol diameter</text>
+    <text x="665" y="492">Print minimum: 24 mm / Digital minimum: 88 px</text>
+    <text x="665" y="560" fill="#4E5663">No crop / No rotation / No outline</text>
+  </g>
+  <g fill="#4E5663" font-family="Arial, sans-serif" font-size="22">
+    <text x="110" y="590">X</text><text x="543" y="590">X</text>
+    <text x="110" y="650" letter-spacing="2">01 / PRIMARY SIGNATURE</text>
+    <text x="665" y="650" letter-spacing="2">MASTER ARTWORK · DO NOT REDRAW</text>
+  </g>
+</svg>

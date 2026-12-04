@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="820" viewBox="0 0 1600 820" role="img" aria-labelledby="title desc">
+  <title id="title">澄屿海报、数字界面与空间导视应用</title>
+  <desc id="desc">以深蓝、雾白与珊橘构成海报、手机活动页和展馆导视三个场景。</desc>
+  <rect width="1600" height="820" fill="#ECEFF3"/>
+  <g transform="translate(70 80)">
+    <rect width="600" height="660" fill="#F8F9FA"/>
+    <rect x="30" y="30" width="540" height="600" fill="#2B5B84"/>
+    <g font-family="Arial, sans-serif">
+      <text x="70" y="100" font-size="25" fill="#F8F9FA" letter-spacing="4">ISLE / 澄屿</text>
+      <text x="65" y="245" font-size="82" font-weight="700" fill="#F8F9FA">ISLAND</text>
+      <text x="65" y="330" font-size="82" font-weight="700" fill="#F8F9FA">VOICES</text>
+      <text x="70" y="380" font-size="22" fill="#F8F9FA">海岸文化季 · 09.18—10.06</text>
+    </g>
+    <path d="M70 480h460" stroke="#F8F9FA" stroke-width="12"/>
+    <path d="M150 480a110 110 0 0 1 220 0z" fill="#D47253"/>
+    <path d="M150 525h330M195 560h240" stroke="#F8F9FA" stroke-width="10"/>
+  </g>
+  <g transform="translate(790 80)">
+    <rect width="350" height="660" rx="36" fill="#181A1F"/>
+    <rect x="12" y="12" width="326" height="636" rx="27" fill="#F8F9FA"/>
+    <rect x="130" y="28" width="90" height="8" rx="4" fill="#C9D0D8"/>
+    <g font-family="Arial, sans-serif" fill="#181A1F">
+      <text x="42" y="95" font-size="22" font-weight="700">ISLE / 澄屿</text>
+      <text x="42" y="174" font-size="44" font-weight="700">今天，去海边。</text>
+      <text x="42" y="212" font-size="17" fill="#4E5663">本周 12 场文化活动</text>
+    </g>
+    <rect x="42" y="250" width="266" height="175" fill="#2B5B84"/>
+    <path d="M65 360h220" stroke="#F8F9FA" stroke-width="8"/>
+    <path d="M115 360a60 60 0 0 1 120 0z" fill="#D47253"/>
+    <g font-family="Arial, sans-serif" fill="#181A1F">
+      <text x="42" y="474" font-size="24" font-weight="700">岛屿放映计划</text>
+      <text x="42" y="510" font-size="18" fill="#4E5663">周五 19:30 / 潮汐剧场</text>
+    </g>
+    <rect x="42" y="550" width="266" height="55" fill="#181A1F"/>
+    <text x="113" y="585" font-family="Arial, sans-serif" font-size="19" fill="#F8F9FA">查看日程 →</text>
+  </g>
+  <g transform="translate(1260 80)">
+    <rect width="270" height="660" fill="#C9D0D8"/>
+    <rect x="35" y="70" width="200" height="500" fill="#181A1F"/>
+    <text x="65" y="150" font-family="Arial, sans-serif" font-size="24" fill="#F8F9FA">ISLE</text>
+    <text x="58" y="250" font-family="Arial, sans-serif" font-size="80" font-weight="700" fill="#F8F9FA">02</text>
+    <path d="M65 300h140" stroke="#D47253" stroke-width="10"/>
+    <text x="65" y="370" font-family="Arial, sans-serif" font-size="26" fill="#F8F9FA">EXHIBITION</text>
+    <text x="65" y="405" font-family="Arial, sans-serif" font-size="26" fill="#F8F9FA">HALL →</text>
+    <path d="M65 470h120M90 505h95" stroke="#F8F9FA" stroke-width="8"/>
+  </g>
+</svg>

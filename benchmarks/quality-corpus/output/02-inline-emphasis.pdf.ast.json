@@ -1,0 +1,54 @@
+{
+  "id": "02-inline-emphasis",
+  "title": "行内样式",
+  "mode": "deck",
+  "theme": "swiss",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-30873112a48a",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "重点与代码"
+        }
+      ]
+    },
+    {
+      "id": "paragraph-dacd5308e157",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "用"
+        },
+        {
+          "type": "strong",
+          "text": "稳定的规则"
+        },
+        {
+          "type": "text",
+          "text": "约束版面，用 "
+        },
+        {
+          "type": "code",
+          "text": "parseMarkdown"
+        },
+        {
+          "type": "text",
+          "text": " 保留语义，再以"
+        },
+        {
+          "type": "emphasis",
+          "text": "一致的节奏"
+        },
+        {
+          "type": "text",
+          "text": "呈现内容。"
+        }
+      ]
+    }
+  ]
+}

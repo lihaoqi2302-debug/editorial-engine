@@ -1,0 +1,31 @@
+{
+  "name": "editorial-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "render": "node --experimental-strip-types packages/layout-engine/src/cli.ts",
+    "render:all": "node --experimental-strip-types packages/layout-engine/src/cli.ts --all",
+    "charts": "node --experimental-strip-types packages/charts/src/cli.ts",
+    "critic": "node --experimental-strip-types packages/critic/src/cli.ts",
+    "mcp": "node --experimental-strip-types packages/mcp-server/src/server.ts",
+    "quality": "node --experimental-strip-types packages/critic/src/acceptance.ts --manifest benchmarks/quality-corpus/manifest.json --output benchmarks/quality-corpus/output",
+    "bench": "node --experimental-strip-types packages/layout-engine/src/benchmark.ts --warmup 1 --iterations 3 --json benchmarks/performance-report.json",
+    "pixel-check": "node --experimental-strip-types packages/layout-engine/src/pixel-check.ts",
+    "test": "node --experimental-strip-types --test packages/charts/test/*.test.ts packages/layout-engine/test/*.test.ts packages/hot-patch/test/*.test.ts packages/critic/test/*.test.ts packages/mcp-server/test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "markdown-it": "15.0.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3"
+  }
+}

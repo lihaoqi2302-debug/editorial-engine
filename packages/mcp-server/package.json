@@ -1,0 +1,19 @@
+{
+  "name": "@editorial/mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/server.ts"
+  },
+  "bin": {
+    "editorial-mcp": "./src/server.ts"
+  },
+  "dependencies": {
+    "@editorial/critic": "0.1.0",
+    "@editorial/hot-patch": "0.1.0",
+    "@editorial/layout-engine": "0.1.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  }
+}

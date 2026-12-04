@@ -1,0 +1,45 @@
+{
+  "id": "09-flow-diagram",
+  "title": "流程图",
+  "mode": "deck",
+  "theme": "swiss",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-6d81206fd2b9",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "处理流程"
+        }
+      ]
+    },
+    {
+      "id": "diagram-c2c05d796ea8",
+      "type": "diagram",
+      "kind": "flow",
+      "nodes": [
+        "输入",
+        "解析",
+        "排版",
+        "质检"
+      ],
+      "edges": [
+        [
+          "输入",
+          "解析"
+        ],
+        [
+          "解析",
+          "排版"
+        ],
+        [
+          "排版",
+          "质检"
+        ]
+      ]
+    }
+  ]
+}

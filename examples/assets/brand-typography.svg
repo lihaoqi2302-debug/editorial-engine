@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="760" viewBox="0 0 1600 760" role="img" aria-labelledby="title desc">
+  <title id="title">澄屿中英文字体层级</title>
+  <desc id="desc">以中文标题、正文和英文字母数字演示思源黑体与思源宋体的层级。</desc>
+  <rect width="1600" height="760" fill="#F8F9FA"/>
+  <path d="M1040 0v760M0 580h1600" stroke="#C9D0D8" stroke-width="2"/>
+  <g font-family="'Noto Sans SC', 'Microsoft YaHei', sans-serif" fill="#181A1F">
+    <text x="64" y="70" font-size="20" fill="#4E5663" letter-spacing="3">PRIMARY / 思源黑体 NOTO SANS SC</text>
+    <text x="56" y="274" font-size="142" font-weight="700">向水而生，</text>
+    <text x="56" y="430" font-size="142" font-weight="700">与文化相遇。</text>
+    <text x="64" y="504" font-size="32">在岛屿、街巷与人之间，建立清晰而有温度的联系。</text>
+    <text x="64" y="644" font-size="24" font-weight="700">标题 Bold / 正文 Regular / 注释 Medium</text>
+    <text x="64" y="696" font-size="26" fill="#4E5663">字距保持默认；中文标题不用斜体，不以加粗替代信息层级。</text>
+  </g>
+  <g font-family="Arial, sans-serif">
+    <text x="1090" y="70" font-size="20" fill="#4E5663" letter-spacing="3">LATIN / SANS</text>
+    <text x="1082" y="236" font-size="126" font-weight="700">ISLE</text>
+    <text x="1090" y="300" font-size="42">Aa Bb Cc 0123</text>
+    <text x="1090" y="368" font-size="26">Culture by the water.</text>
+    <text x="1090" y="430" font-size="26" fill="#4E5663">OPEN / CLEAR / HUMAN</text>
+  </g>
+  <g fill="#2B5B84">
+    <rect x="1090" y="622" width="90" height="8"/>
+    <text x="1090" y="684" font-family="Arial, sans-serif" font-size="24">8 PT MINIMUM</text>
+  </g>
+</svg>

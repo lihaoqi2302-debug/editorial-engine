@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="430" viewBox="0 0 1600 430" role="img" aria-labelledby="title desc">
+  <title id="title">澄屿品牌发布治理闭环</title>
+  <desc id="desc">需求、设计、审校、发布、归档五个环节以及例外复审的反馈回路。</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0l10 5-10 5z" fill="#4E5663"/></marker></defs>
+  <rect width="1600" height="430" fill="#F8F9FA"/>
+  <g fill="none" stroke="#4E5663" stroke-width="3" marker-end="url(#arrow)">
+    <path d="M300 160h70M610 160h70M920 160h70M1230 160h70"/>
+    <path d="M1450 240v90H180v-60" stroke="#2B5B84"/>
+  </g>
+  <g font-family="Arial, sans-serif" text-anchor="middle">
+    <g><rect x="30" y="80" width="270" height="160" fill="#ECEFF3"/><text x="165" y="145" font-size="34" font-weight="700" fill="#181A1F">01 需求</text><text x="165" y="192" font-size="22" fill="#4E5663">受众 / 渠道 / 目标</text></g>
+    <g><rect x="340" y="80" width="270" height="160" fill="#2B5B84"/><text x="475" y="145" font-size="34" font-weight="700" fill="#F8F9FA">02 设计</text><text x="475" y="192" font-size="22" fill="#F8F9FA">母版 / 网格 / 文案</text></g>
+    <g><rect x="650" y="80" width="270" height="160" fill="#ECEFF3"/><text x="785" y="145" font-size="34" font-weight="700" fill="#181A1F">03 审校</text><text x="785" y="192" font-size="22" fill="#4E5663">事实 / 可访问性</text></g>
+    <g><rect x="960" y="80" width="270" height="160" fill="#181A1F"/><text x="1095" y="145" font-size="34" font-weight="700" fill="#F8F9FA">04 发布</text><text x="1095" y="192" font-size="22" fill="#F8F9FA">尺寸 / 色彩 / 审批</text></g>
+    <g><rect x="1270" y="80" width="270" height="160" fill="#D47253"/><text x="1405" y="145" font-size="34" font-weight="700" fill="#181A1F">05 归档</text><text x="1405" y="192" font-size="22" fill="#181A1F">来源 / 版本 / 复审</text></g>
+    <text x="810" y="375" font-size="23" fill="#2B5B84">EXCEPTION → OWNER + EXPIRY + REVIEW DATE</text>
+  </g>
+</svg>

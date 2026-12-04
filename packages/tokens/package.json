@@ -1,0 +1,13 @@
+{
+  "name": "@editorial/tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./tokens.ts",
+    "./tokens.typ": "./tokens.typ"
+  },
+  "dependencies": {
+    "@editorial/semantic-schema": "0.1.0"
+  }
+}

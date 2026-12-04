@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "status": "not-run",
+  "comparison": "strict-file-hash",
+  "thresholds": {
+    "minMatch": 0.995,
+    "maxChannel": 8
+  },
+  "limitations": [
+    "No second platform report was supplied; cross-platform comparison was not run.",
+    "PNG pixel match rate and maximum channel difference were not computed because only one platform manifest is available."
+  ],
+  "left": {
+    "schemaVersion": 1,
+    "platform": "windows-latest",
+    "node": "v24.16.0",
+    "pngDecoder": "builtin",
+    "artifacts": [
+      {
+        "path": "deck.pdf",
+        "kind": "pdf",
+        "bytes": 59876,
+        "sha256": "65cb232a34b08067c7a1282c91d74858d2bdfdf0c257131b31f7dade1d6ed327"
+      },
+      {
+        "path": "doc-bbbfb84173ae-page-1.png",
+        "kind": "png",
+        "bytes": 65501,
+        "sha256": "ab19e42b006a83d4771b41d0a195bab7f0d91a6276383abebeb21a2deab1112d"
+      },
+      {
+        "path": "doc-bbbfb84173ae-page-2.png",
+        "kind": "png",
+        "bytes": 293093,
+        "sha256": "f3a5270a4814e48abaa192c815b994e50e5a32d20b9cb995f7ca61055a4929ab"
+      },
+      {
+        "path": "doc-bbbfb84173ae-page-3.png",
+        "kind": "png",
+        "bytes": 162293,
+        "sha256": "3dd66c83c0be3758f6cf4f5b33071868ae529c50b1059a13c1c01ca8d8254847"
+      },
+      {
+        "path": "report.pdf",
+        "kind": "pdf",
+        "bytes": 108360,
+        "sha256": "c5adf46079fc6d65b90612ce69c4f33c254d16063237b6460dfd554312e61ec1"
+      }
+    ]
+  },
+  "artifacts": []
+}

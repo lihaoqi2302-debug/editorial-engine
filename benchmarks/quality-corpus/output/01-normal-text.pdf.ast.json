@@ -1,0 +1,30 @@
+{
+  "id": "01-normal-text",
+  "title": "正常文本",
+  "mode": "deck",
+  "theme": "paper",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-f84a3abf50bf",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "清晰表达"
+        }
+      ]
+    },
+    {
+      "id": "paragraph-1eb2835d1b3f",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "确定性的排版从清晰的语义开始，让每一段内容都有稳定的结构。"
+        }
+      ]
+    }
+  ]
+}

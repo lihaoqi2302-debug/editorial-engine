@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-03T11:47:49.958Z",
+  "parameters": {
+    "warmup": 1,
+    "iterations": 3,
+    "hotSlide": 10,
+    "preview": false,
+    "expectedPageCount": 20,
+    "outputDir": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark"
+  },
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v24.16.0",
+    "typst": "typst 0.15.1 (9dfd3a08)",
+    "note": "本报告仅描述当前进程和当前机器上的实测，不构成跨平台性能声明。"
+  },
+  "corpus": [
+    {
+      "mode": "deck",
+      "path": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\benchmarks\\corpus\\deck-20.md",
+      "sha256": "eb518411ab31870ea0166378befb1cd0207393dbdec4b9c06212579febf6519b",
+      "bytes": 7283
+    },
+    {
+      "mode": "a4",
+      "path": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\benchmarks\\corpus\\a4-20.md",
+      "sha256": "3a77a56d860f7e0f57252d79aec2f0e576597cd8fdfe8cce875caa3775b1fb01",
+      "bytes": 74133
+    }
+  ],
+  "fullRender": {
+    "deck": {
+      "warmup": [
+        {
+          "phase": "warmup",
+          "iteration": 1,
+          "compileDurationMs": 143,
+          "measurementDurationMs": 146,
+          "durationMs": 184,
+          "pageCount": 20,
+          "bytes": 119303,
+          "previewDurationMs": 0,
+          "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf"
+        }
+      ],
+      "iterations": [
+        {
+          "phase": "iteration",
+          "iteration": 1,
+          "compileDurationMs": 116,
+          "measurementDurationMs": 112,
+          "durationMs": 147,
+          "pageCount": 20,
+          "bytes": 119303,
+          "previewDurationMs": 0,
+          "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf"
+        },
+        {
+          "phase": "iteration",
+          "iteration": 2,
+          "compileDurationMs": 119,
+          "measurementDurationMs": 118,
+          "durationMs": 154,
+          "pageCount": 20,
+          "bytes": 119303,
+          "previewDurationMs": 0,
+          "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf"
+        },
+        {
+          "phase": "iteration",
+          "iteration": 3,
+          "compileDurationMs": 111,
+          "measurementDurationMs": 112,
+          "durationMs": 146,
+          "pageCount": 20,
+          "bytes": 119303,
+          "previewDurationMs": 0,
+          "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf"
+        }
+      ],
+      "summary": {
+        "compileDurationMs": {
+          "count": 3,
+          "minMs": 111,
+          "maxMs": 119,
+          "meanMs": 115.33,
+          "medianMs": 116,
+          "p95Ms": 119
+        },
+        "measurementDurationMs": {
+          "count": 3,
+          "minMs": 112,
+          "maxMs": 118,
+          "meanMs": 114,
+          "medianMs": 112,
+          "p95Ms": 118
+        },
+        "durationMs": {
+          "count": 3,
+          "minMs": 146,
+          "maxMs": 154,
+          "meanMs": 149,
+          "medianMs": 147,
+          "p95Ms": 154
+        }
+      }
+    },
+    "a4": {
+      "warmup": [
+        {
+          "phase": "warmup",
+          "iteration": 1,
+          "compileDurationMs": 201,
+          "measurementDurationMs": 0,
+          "durationMs": 211,
+          "pageCount": 20,
+          "bytes": 199809,
+          "previewDurationMs": 0,
+          "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\a4-20.pdf"
+        }
+      ],
+      "iterations": [
+        {
+          "phase": "iteration",
+          "iteration": 1,
+          "compileDurationMs": 160,
+          "measurementDurationMs": 0,
+          "durationMs": 170,
+          "pageCount": 20,
+          "bytes": 199809,
+          "previewDurationMs": 0,
+          "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\a4-20.pdf"
+        },
+        {
+          "phase": "iteration",
+          "iteration": 2,
+          "compileDurationMs": 168,
+          "measurementDurationMs": 0,
+          "durationMs": 176,
+          "pageCount": 20,
+          "bytes": 199809,
+          "previewDurationMs": 0,
+          "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\a4-20.pdf"
+        },
+        {
+          "phase": "iteration",
+          "iteration": 3,
+          "compileDurationMs": 155,
+          "measurementDurationMs": 0,
+          "durationMs": 163,
+          "pageCount": 20,
+          "bytes": 199809,
+          "previewDurationMs": 0,
+          "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\a4-20.pdf"
+        }
+      ],
+      "summary": {
+        "compileDurationMs": {
+          "count": 3,
+          "minMs": 155,
+          "maxMs": 168,
+          "meanMs": 161,
+          "medianMs": 160,
+          "p95Ms": 168
+        },
+        "measurementDurationMs": {
+          "count": 3,
+          "minMs": 0,
+          "maxMs": 0,
+          "meanMs": 0,
+          "medianMs": 0,
+          "p95Ms": 0
+        },
+        "durationMs": {
+          "count": 3,
+          "minMs": 163,
+          "maxMs": 176,
+          "meanMs": 169.67,
+          "medianMs": 170,
+          "p95Ms": 176
+        }
+      }
+    }
+  },
+  "hotReplacement": {
+    "warmup": [
+      {
+        "phase": "warmup",
+        "iteration": 1,
+        "compileDurationMs": 96,
+        "measurementDurationMs": 94,
+        "durationMs": 178,
+        "pageCount": 20,
+        "bytes": 100206,
+        "previewDurationMs": 0,
+        "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf",
+        "targetSlide": 10,
+        "reassembleDurationMs": 22
+      }
+    ],
+    "iterations": [
+      {
+        "phase": "iteration",
+        "iteration": 1,
+        "compileDurationMs": 98,
+        "measurementDurationMs": 92,
+        "durationMs": 162,
+        "pageCount": 20,
+        "bytes": 100206,
+        "previewDurationMs": 0,
+        "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf",
+        "targetSlide": 10,
+        "reassembleDurationMs": 8
+      },
+      {
+        "phase": "iteration",
+        "iteration": 2,
+        "compileDurationMs": 101,
+        "measurementDurationMs": 97,
+        "durationMs": 157,
+        "pageCount": 20,
+        "bytes": 100287,
+        "previewDurationMs": 0,
+        "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf",
+        "targetSlide": 10,
+        "reassembleDurationMs": 10
+      },
+      {
+        "phase": "iteration",
+        "iteration": 3,
+        "compileDurationMs": 92,
+        "measurementDurationMs": 91,
+        "durationMs": 140,
+        "pageCount": 20,
+        "bytes": 100324,
+        "previewDurationMs": 0,
+        "pdfPath": "C:\\Users\\39282\\Documents\\Qoder\\2026-12-02\\e8303f9a\\editorial-engine\\.editorial\\benchmark\\deck-20.pdf",
+        "targetSlide": 10,
+        "reassembleDurationMs": 6
+      }
+    ],
+    "summary": {
+      "compileDurationMs": {
+        "count": 3,
+        "minMs": 92,
+        "maxMs": 101,
+        "meanMs": 97,
+        "medianMs": 98,
+        "p95Ms": 101
+      },
+      "measurementDurationMs": {
+        "count": 3,
+        "minMs": 91,
+        "maxMs": 97,
+        "meanMs": 93.33,
+        "medianMs": 92,
+        "p95Ms": 97
+      },
+      "durationMs": {
+        "count": 3,
+        "minMs": 140,
+        "maxMs": 162,
+        "meanMs": 153,
+        "medianMs": 157,
+        "p95Ms": 162
+      }
+    },
+    "reassemblyInstrumentation": {
+      "available": true,
+      "field": "reassembleDurationMs",
+      "reason": "Measured while loading the original PDF, copying only the replacement page, removing/inserting at the target index, saving and writing the final PDF; target compilation and measurement remain separate."
+    }
+  },
+  "totalDurationMs": 2063
+}

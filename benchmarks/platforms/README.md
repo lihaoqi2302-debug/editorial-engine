@@ -1,0 +1,58 @@
+# Cross-platform render validation
+
+`pixel-check.yml` renders the same two example documents on `windows-latest` and `ubuntu-latest`. Each matrix job independently runs `npm ci`, typechecking, all tests, and `npm run render:all`, then uploads:
+
+- `pixel-hashes-<os>`: SHA-256 manifest of every PDF and PNG below `dist`, plus a `not-run` comparison report.
+- `rendered-output-<os>`: the actual PDF and PNG files.
+
+The workflow does **not** compare the two operating systems. Matrix jobs cannot directly read one another's artifacts, so a real comparison needs a later job using `actions/download-artifact` (with appropriate job dependencies), or the manual procedure below. A single-platform report is always `not-run`; it must never be presented as a pass.
+
+## CLI
+
+Run from the repository root with Node.js 24:
+
+```sh
+# Record a manifest (artifact paths are relative to --root). This is npm run pixel-check.
+npm run pixel-check -- --write dist --root dist --platform windows-latest \
+  --output benchmarks/platforms/windows-latest/manifest.json
+
+# One input: deliberately emit not-run, not passed.
+npm run pixel-check -- \
+  benchmarks/platforms/windows-latest/manifest.json --root dist \
+  --output benchmarks/platforms/windows-latest/comparison.json
+
+# Two inputs: manifests/report JSON or artifact directories are accepted.
+npm run pixel-check -- \
+  path/to/windows/manifest.json path/to/ubuntu/manifest.json \
+  --left-root path/to/windows/dist --right-root path/to/ubuntu/dist \
+  --min-match 0.995 --max-channel 8 \
+  --output comparison.json
+```
+
+For a manifest JSON file, artifact paths resolve relative to the manifest's directory unless `--root` is supplied. `--root` is also useful after downloading both artifact sets into separate directories. A prior comparison JSON can be supplied as an input; its left side is used unless it only has a right side. Existing artifact bytes are re-hashed when a manifest is loaded, so stale or edited files are rejected rather than trusted.
+
+For downloaded artifacts, place each OS in its own directory, copy each downloaded manifest into that directory, and run the two-input command without `--root`. Alternatively, point directly at the two artifact directories to generate fresh manifests. Differing PNGs need `--left-root` and `--right-root` (or manifests whose artifacts are still reachable relative to the manifest file) so the builtin decoder can read both files.
+
+## Comparison semantics
+
+The CLI performs byte comparison for every artifact and adds pixel metrics for PNGs:
+
+- **PDFs**: SHA-256 only. `passed` means byte-identical; no visual comparison is implied.
+- **Byte-identical PNGs**: pass without decoding.
+- **Differing PNGs**: decoded with the builtin decoder (node:zlib; no dependency) and compared as RGBA. Dimensions must match. `passed` requires `pixelMatchRate >= 0.995` and `maxChannelDifference <= 8` (both defaults, overridable with `--min-match` and `--max-channel`). The verdict is decided on the unrounded ratio (`equal / total`); the six-decimal `pixelMatchRate` in the report is display only, so a raw rate such as 0.9949996 no longer rounds up into a pass. Differing PNGs without both roots to read them cannot pass.
+- **Missing or extra files**: `failed` / `incomplete`; a report with only one input stays `not-run`.
+
+Manifests record `pngDecoder: "builtin"`. Legacy manifests with `"unavailable"` are still readable but are treated as hash-only.
+
+## Builtin PNG decoder limits
+
+The decoder handles 8-bit non-interlaced PNGs with color type 2 (RGB) or 6 (RGBA). For color type 2 a `tRNS` key color is honoured: matching pixels decode with alpha 0 and all other pixels with alpha 255, so transparency takes part in the pixel comparison — identical RGB data with different transparency is no longer reported as a pixel match. A `tRNS` chunk on color type 6, a `tRNS` payload that is not 6 bytes, and a `tRNS` chunk placed after the first `IDAT` are all rejected with an explicit `Invalid PNG:` error. It also rejects 16-bit images, palette/grayscale color types, interlaced images and unknown critical chunks with `Unsupported PNG:` / `Invalid PNG:`. There is no gamma or ICC correction; comparisons assume the same encoder and color pipeline on both sides.
+
+## Local Windows evidence
+
+The checked workspace was rendered locally and recorded as:
+
+- `benchmarks/platforms/windows-latest/manifest.json` (`pngDecoder: "builtin"`, regenerated on 2026-12-03 after the layout/page-number/title changes; 10 artifacts: `report.pdf` 108,283 B with its 3 page PNGs and `deck.pdf` 61,616 B with its 5 page PNGs — the deck previews are complete because a reflowed deck render now exports page PNGs for the converged document)
+- `benchmarks/platforms/windows-latest/comparison.json` (`status: "not-run"` because no second platform report was available)
+
+These files are generated local evidence, not a claim that Windows and Ubuntu match. Byte equality is only meaningful for the same source revision — this round changed the slide vertical distribution, the A4 page numbering and the display-title word wrapping, so a manifest recorded before those changes will not hash-match the current artifacts. Any cross-OS aggregate, CI job change or pixel-threshold conclusion needs separate authorization and a real second-platform artifact set.

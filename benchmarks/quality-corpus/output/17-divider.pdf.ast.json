@@ -1,0 +1,44 @@
+{
+  "id": "17-divider",
+  "title": "分隔线",
+  "mode": "deck",
+  "theme": "swiss",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-5f97b75798cb",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "两段信息"
+        }
+      ]
+    },
+    {
+      "id": "paragraph-9f4d6d862259",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "先确定内容边界。"
+        }
+      ]
+    },
+    {
+      "id": "divider-de21484af7e2",
+      "type": "divider"
+    },
+    {
+      "id": "paragraph-5ffa460b8d30",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "再确认视觉边界。"
+        }
+      ]
+    }
+  ]
+}

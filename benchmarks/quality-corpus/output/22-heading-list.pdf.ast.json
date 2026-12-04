@@ -1,0 +1,50 @@
+{
+  "id": "22-heading-list",
+  "title": "层级与列表",
+  "mode": "deck",
+  "theme": "paper",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-7b7852bb4546",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "页面标题"
+        }
+      ]
+    },
+    {
+      "id": "heading-1dd69b340538",
+      "type": "heading",
+      "depth": 3,
+      "runs": [
+        {
+          "type": "text",
+          "text": "小节标题"
+        }
+      ]
+    },
+    {
+      "id": "list-c341714a0408",
+      "type": "list",
+      "ordered": false,
+      "items": [
+        [
+          {
+            "type": "text",
+            "text": "标题保持连续层级"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "列表保留清晰顺序"
+          }
+        ]
+      ]
+    }
+  ]
+}

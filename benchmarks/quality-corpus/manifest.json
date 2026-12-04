@@ -1,0 +1,29 @@
+{
+  "cases": [
+    { "id": "01-normal-text", "mode": "deck", "path": "01-normal-text.md", "expectedDirectPass": true },
+    { "id": "02-inline-emphasis", "mode": "deck", "path": "02-inline-emphasis.md", "expectedDirectPass": true },
+    { "id": "03-bullet-list", "mode": "deck", "path": "03-bullet-list.md", "expectedDirectPass": true },
+    { "id": "04-ordered-list", "mode": "deck", "path": "04-ordered-list.md", "expectedDirectPass": true },
+    { "id": "05-table", "mode": "deck", "path": "05-table.md", "expectedDirectPass": true },
+    { "id": "06-quote", "mode": "deck", "path": "06-quote.md", "expectedDirectPass": true },
+    { "id": "07-callout-note", "mode": "deck", "path": "07-callout-note.md", "expectedDirectPass": true },
+    { "id": "08-code", "mode": "deck", "path": "08-code.md", "expectedDirectPass": true },
+    { "id": "09-flow-diagram", "mode": "deck", "path": "09-flow-diagram.md", "expectedDirectPass": true },
+    { "id": "10-flow-branches", "mode": "deck", "path": "10-flow-branches.md", "expectedDirectPass": true },
+    { "id": "11-long-title", "mode": "deck", "path": "11-long-title.md", "expectedDirectPass": true },
+    { "id": "12-exactly-120", "mode": "deck", "path": "12-exactly-120.md", "expectedDirectPass": true },
+    { "id": "13-svg-image", "mode": "deck", "path": "13-svg-image.md", "expectedDirectPass": true },
+    { "id": "14-svg-diagram", "mode": "deck", "path": "14-svg-diagram.md", "expectedDirectPass": true },
+    { "id": "15-image-caption", "mode": "deck", "path": "15-image-caption.md", "expectedDirectPass": true },
+    { "id": "16-dark-quote", "mode": "deck", "path": "16-dark-quote.md", "expectedDirectPass": true },
+    { "id": "17-divider", "mode": "deck", "path": "17-divider.md", "expectedDirectPass": true },
+    { "id": "18-mixed-content", "mode": "deck", "path": "18-mixed-content.md", "expectedDirectPass": true },
+    { "id": "19-statement", "mode": "deck", "path": "19-statement.md", "expectedDirectPass": true },
+    { "id": "20-english-code", "mode": "deck", "path": "20-english-code.md", "expectedDirectPass": true },
+    { "id": "21-compact-table", "mode": "deck", "path": "21-compact-table.md", "expectedDirectPass": true },
+    { "id": "22-heading-list", "mode": "deck", "path": "22-heading-list.md", "expectedDirectPass": true },
+    { "id": "23-short-paragraphs", "mode": "deck", "path": "23-short-paragraphs.md", "expectedDirectPass": true },
+    { "id": "24-local-palette", "mode": "deck", "path": "24-local-palette.md", "expectedDirectPass": true },
+    { "id": "25-auto-split", "mode": "deck", "path": "25-auto-split.md", "expectedDirectPass": true }
+  ]
+}

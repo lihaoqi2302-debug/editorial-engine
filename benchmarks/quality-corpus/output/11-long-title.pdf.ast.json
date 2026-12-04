@@ -1,0 +1,30 @@
+{
+  "id": "11-long-title",
+  "title": "长标题边界",
+  "mode": "deck",
+  "theme": "paper",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-919293abf4f2",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "一个用于验证较长中文标题在固定宽屏版面中是否能够稳定换行且保持正文独立的测试标题"
+        }
+      ]
+    },
+    {
+      "id": "paragraph-7f53976322c6",
+      "type": "paragraph",
+      "runs": [
+        {
+          "type": "text",
+          "text": "简短正文用于区分标题高度与正文区域。"
+        }
+      ]
+    }
+  ]
+}

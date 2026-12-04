@@ -1,0 +1,45 @@
+{
+  "id": "04-ordered-list",
+  "title": "有序列表",
+  "mode": "deck",
+  "theme": "dark",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-c0c325db079d",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "直出链路"
+        }
+      ]
+    },
+    {
+      "id": "list-d93164369589",
+      "type": "list",
+      "ordered": true,
+      "items": [
+        [
+          {
+            "type": "text",
+            "text": "解析 Markdown"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "编译 Typst"
+          }
+        ],
+        [
+          {
+            "type": "text",
+            "text": "执行确定性质检"
+          }
+        ]
+      ]
+    }
+  ]
+}

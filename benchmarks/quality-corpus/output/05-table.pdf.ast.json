@@ -1,0 +1,46 @@
+{
+  "id": "05-table",
+  "title": "表格",
+  "mode": "deck",
+  "theme": "paper",
+  "language": "zh",
+  "children": [
+    {
+      "id": "heading-e33653766471",
+      "type": "heading",
+      "depth": 2,
+      "runs": [
+        {
+          "type": "text",
+          "text": "质量维度"
+        }
+      ]
+    },
+    {
+      "id": "table-a42ed837e04f",
+      "type": "table",
+      "headers": [
+        "维度",
+        "检查方式",
+        "目标"
+      ],
+      "rows": [
+        [
+          "结构",
+          "Schema",
+          "无错误"
+        ],
+        [
+          "页面",
+          "物理测高",
+          "不溢出"
+        ],
+        [
+          "资源",
+          "路径校验",
+          "全离线"
+        ]
+      ]
+    }
+  ]
+}
