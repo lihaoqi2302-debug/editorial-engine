@@ -366,6 +366,33 @@ function collectPreviewPaths(pdfPath: string, documentId: string, pageCount: num
   return paths;
 }
 
+/** Hash segment shared by every preview name of one output; see `previewId` in `createRenderContext`. */
+function outputPreviewHash(pdfPath: string): string {
+  return createHash("sha256").update(pdfPath).digest("hex").slice(0, 12);
+}
+
+/**
+ * Visits the preview files of one output, `<document id>-<output hash>-page-<n>.png`, whichever
+ * document id wrote them. A document id is a content hash by default, so an edit alone renames
+ * every preview, and the previous names would otherwise outlive the PDF they depict. Files kept
+ * are those of `keep.documentId` up to `keep.maxPage`; every other preview of the output is stale.
+ */
+function forEachOutputPreview(
+  pdfPath: string,
+  keep: { documentId: string; maxPage: number } | undefined,
+  remove: (path: string) => void,
+): void {
+  const directory = dirname(pdfPath);
+  if (!existsSync(directory)) return;
+  const pattern = new RegExp(`^(.+)-${outputPreviewHash(pdfPath)}-page-(\\d+)\\.png$`);
+  for (const name of readdirSync(directory)) {
+    const match = pattern.exec(name);
+    if (!match) continue;
+    if (keep && match[1] === keep.documentId && Number(match[2]) <= keep.maxPage) continue;
+    remove(resolve(directory, name));
+  }
+}
+
 interface AssetBoundary {
   /** Lexical asset root, used to build candidate paths exactly as before. */
   assetRoot: string;
@@ -593,7 +620,7 @@ function createRenderContext(documentInput: EditorialDocument, options: RenderOp
   // The output may not exist yet, so the check resolves its nearest existing ancestor: that is what
   // catches `.editorial/tmp/<junction>/out.pdf`. Validate before mkdir so nothing is created outside.
   const pdfPath = assertWithinWorkspace(root, resolve(options.output ?? resolve(root, "dist", `${document.id}.pdf`)), "output");
-  const previewId = `${document.id}-${createHash("sha256").update(pdfPath).digest("hex").slice(0, 12)}`;
+  const previewId = `${document.id}-${outputPreviewHash(pdfPath)}`;
   const outputDirectory = assertWithinWorkspace(root, dirname(pdfPath), "output directory");
   mkdirSync(outputDirectory, { recursive: true });
   assertWithinWorkspace(root, pdfPath, "output");
@@ -778,35 +805,22 @@ function preparePass(context: RenderContext, document: EditorialDocument): Prepa
   if (preview) {
     commands.preview = previewCommandArgs(context, document.id, typstPath);
   } else {
-    // A successful no-preview render must not leave stale evidence from an older document.
-    for (const name of readdirSync(dirname(pdfPath))) {
-      if (name.startsWith(`${context.previewId}-page-`) && /^-page-\d+\.png$/.test(name.slice(context.previewId.length))) {
-        unlinkSync(assertWithinWorkspace(root, resolve(dirname(pdfPath), name), "preview output"));
-      }
-    }
+    // A successful no-preview render must not leave stale evidence of an earlier render.
+    forEachOutputPreview(pdfPath, undefined, (path) => unlinkSync(assertWithinWorkspace(root, path, "preview output")));
   }
   return { document, typstPath, measurementTypstPath, astPath, preview, commands };
 }
 
+/** A failed render leaves no preview behind: none of them depicts the PDF that is on disk now. */
 function clearDocumentPreviews(context: RenderContext): void {
-  const directory = dirname(context.pdfPath);
-  if (!existsSync(directory)) return;
-  for (const name of readdirSync(directory)) {
-    if (name.startsWith(`${context.previewId}-page-`) && /^-page-\d+\.png$/.test(name.slice(context.previewId.length))) {
-      unlinkSync(assertWithinWorkspace(context.root, resolve(directory, name), "preview output"));
-    }
-  }
+  forEachOutputPreview(context.pdfPath, undefined, (path) => unlinkSync(assertWithinWorkspace(context.root, path, "preview output")));
 }
 
 /** Records the outcome of the one-off preview command run for a converged reflow render. */
 function recordReflowPreview(context: RenderContext, result: RenderResult, previewStarted: number): RenderResult {
   if (result.pageCount < 1) throw new Error(`Cannot preview an empty PDF: ${context.pdfPath}`);
-  for (const name of readdirSync(dirname(context.pdfPath))) {
-    if (name.startsWith(`${context.previewId}-page-`) && /^-page-\d+\.png$/.test(name.slice(context.previewId.length))
-      && Number(name.match(/-page-(\d+)\.png$/)?.[1]) > result.pageCount) {
-      unlinkSync(assertWithinWorkspace(context.root, resolve(dirname(context.pdfPath), name), "preview output"));
-    }
-  }
+  forEachOutputPreview(context.pdfPath, { documentId: context.document.id, maxPage: result.pageCount }, (path) =>
+    unlinkSync(assertWithinWorkspace(context.root, path, "preview output")));
   // The outer context only tracks the whole-call timer and original preview option.
   // All paths and measurements belong to the converged pass that actually wrote them.
   const durationMs = Math.round(performance.now() - context.started);
@@ -960,12 +974,9 @@ function assemblePass(
   if (pageCount < 1) throw new Error(`Rendered PDF has no pages: ${pdfPath}`);
   // Only a pass that ran the preview command has PNGs to report; a reflow probe never does.
   if (prepared.preview) {
-    for (const name of readdirSync(dirname(pdfPath))) {
-      if (name.startsWith(`${context.previewId}-page-`) && /^-page-\d+\.png$/.test(name.slice(context.previewId.length))
-        && Number(name.match(/-page-(\d+)\.png$/)?.[1]) > pageCount) {
-        unlinkSync(assertWithinWorkspace(context.root, resolve(dirname(pdfPath), name), "preview output"));
-      }
-    }
+    // Pages beyond the final count and every preview of another document id are stale now.
+    forEachOutputPreview(pdfPath, { documentId: document.id, maxPage: pageCount }, (path) =>
+      unlinkSync(assertWithinWorkspace(context.root, path, "preview output")));
   }
   const previewPaths = prepared.preview ? collectPreviewPaths(pdfPath, context.previewId, pageCount) : [];
 
@@ -1098,7 +1109,7 @@ export async function replaceDeckSlide(
     deckMeasurements = mergedMeasurements.slides;
   }
   const previewPaths: string[] = [];
-  const previewId = createHash("sha256").update(pdfPath).digest("hex").slice(0, 12);
+  const previewId = outputPreviewHash(pdfPath);
   const pagePreviewPath = assertWithinWorkspace(root, resolve(dirname(pdfPath), `${document.id}-${previewId}-page-${slideNumber}.png`), "preview output");
   if (rendered.previewPaths[0]) {
     copyFileSync(rendered.previewPaths[0], pagePreviewPath);

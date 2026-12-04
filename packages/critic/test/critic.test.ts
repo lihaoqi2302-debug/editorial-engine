@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -268,6 +269,41 @@ test("only full VLM coverage can mark a document publication ready", async (t) =
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("critic CLI judges a deck by the physical measurements written next to its PDF", async () => {
+  const root = findProjectRoot();
+  const output = resolve(root, ".editorial/test-output/critic-cli.pdf");
+  const rendered = await renderMarkdownAsync(readFileSync(resolve(root, "examples/deck.md"), "utf8"), {}, {
+    root,
+    assetRoot: resolve(root, "examples"),
+    output,
+    preview: false,
+  });
+  const reportPath = resolve(root, ".editorial/test-output/critic-cli.json");
+  const run = spawnSync(process.execPath, [
+    "--experimental-strip-types",
+    "packages/critic/src/cli.ts",
+    "--ast",
+    `${output}.ast.json`,
+    "--pdf",
+    output,
+    "--asset-root",
+    "examples",
+    "--output",
+    reportPath,
+  ], { cwd: root, encoding: "utf8" });
+  assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
+  type Slide = { slide: number; whitespaceRatio: number };
+  const report = JSON.parse(readFileSync(reportPath, "utf8")) as {
+    metrics: { physicalMeasurement: { status: string }; slideMeasurements: Slide[] };
+  };
+  assert.equal(report.metrics.physicalMeasurement.status, "complete");
+  assert.equal(report.metrics.slideMeasurements.length, rendered.pageCount);
+  // The sparse MVP table slide is measured, not guessed: the report carries the sidecar's own value.
+  const sidecar = JSON.parse(readFileSync(`${output}.measurements.json`, "utf8")) as { slides: Slide[] };
+  assert.ok(sidecar.slides[3].whitespaceRatio > 0.8);
+  assert.equal(report.metrics.slideMeasurements[3].whitespaceRatio, sidecar.slides[3].whitespaceRatio);
 });
 
 test("applyVlmReview rejects forged or invalid full-coverage claims", () => {

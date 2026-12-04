@@ -391,6 +391,34 @@ test("no-preview rerenders clear old images, including pages removed by reflow",
   }
 });
 
+test("a render owns every preview of its output, whichever document id wrote them", () => {
+  const root = findProjectRoot();
+  const output = resolve(root, ".editorial/test-output/preview-owner.pdf");
+  const neighbour = resolve(root, ".editorial/test-output/preview-owner-neighbour.pdf");
+  const render = (markdown: string, id: string, preview: boolean, target = output) => renderMarkdown(markdown, { id, mode: "deck" }, {
+    root, assetRoot: root, output: target, preview, ppi: 72,
+  });
+  // A document id is a content hash by default: an edit alone renames every preview of the output.
+  const first = render("## 一页\n\n甲\n\n## 二页\n\n乙", "preview-owner-first", true);
+  assert.equal(first.previewPaths.length, 2);
+  const second = render("## 一页\n\n改\n\n## 二页\n\n乙\n\n## 三页\n\n丙", "preview-owner-second", true);
+  assert.deepEqual(second.previewPaths, [1, 2, 3].map((page) => expectedPreviewPath(output, "preview-owner-second", page)));
+  for (let page = 1; page <= 2; page += 1) {
+    assert.equal(existsSync(expectedPreviewPath(output, "preview-owner-first", page)), false, "previews of the previous document id are stale");
+  }
+
+  // Previews of another output in the same directory are not this render's to remove.
+  const other = render("## 邻居\n\n另一个输出", "preview-owner-neighbour", true, neighbour);
+  assert.equal(other.previewPaths.length, 1);
+  const third = render("## 一页\n\n改\n\n## 二页\n\n乙\n\n## 三页\n\n丙", "preview-owner-second", false);
+  assert.deepEqual(third.previewPaths, []);
+  for (let page = 1; page <= 3; page += 1) {
+    assert.equal(existsSync(expectedPreviewPath(output, "preview-owner-second", page)), false);
+  }
+  assert.equal(existsSync(other.previewPaths[0]), true, "another output keeps its previews");
+  cleanupPreviewArtifacts(other);
+});
+
 test("preview: false still renders no PNG at all (deck and a4)", () => {
   const root = findProjectRoot();
   let deck: RenderResult | undefined;

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseMarkdown } from "../src/markdown.ts";
+import { generateTypst } from "../src/typst.ts";
 
 test("parses frontmatter, headings, lists, tables and diagrams", () => {
   const document = parseMarkdown(
@@ -61,4 +62,29 @@ test("keeps node ids stable when unrelated content is inserted", () => {
   const after = parseMarkdown("new opening\n\n## A\n\nfirst\n\n## B\n\nsecond");
   const ids = (document: typeof before) => document.children.map((node) => `${node.type}:${node.id}`);
   assert.deepEqual(ids(after).slice(1), ids(before));
+});
+
+test("a standalone image takes its caption from the title attribute and renders it", () => {
+  const caption = "Editorial Engine 分层架构：内容输入、编辑引擎、质量保障与发布输出四层。";
+  const document = parseMarkdown(`![分层架构](assets/architecture.svg "${caption}")`, { mode: "a4" });
+  const image = document.children[0];
+  assert.equal(image.type, "image");
+  if (image.type === "image") {
+    assert.equal(image.src, "assets/architecture.svg");
+    assert.equal(image.alt, "分层架构");
+    assert.equal(image.caption, caption);
+  }
+  const typstOptions = {
+    tokensPath: "tokens.typ",
+    primitivesPath: "primitives.typ",
+    resolveImage: (src: string) => `/${src}`,
+    resolveDiagram: () => assert.fail("this document has no diagram"),
+  };
+  const source = generateTypst(document, typstOptions);
+  assert.match(source, /#figure\(image\([^\n]*caption: [^\n]*分层架构/);
+
+  // Without a title the image stays an uncaptioned figure, exactly as before.
+  const plain = generateTypst(parseMarkdown("![无图注](assets/a.png)", { mode: "a4" }), typstOptions);
+  assert.match(plain, /#figure\(image\([^\n]*\)/);
+  assert.doesNotMatch(plain, /caption:/);
 });

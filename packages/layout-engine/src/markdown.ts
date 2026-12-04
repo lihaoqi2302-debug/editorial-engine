@@ -455,12 +455,15 @@ export function parseMarkdown(markdown: string, options: MarkdownParseOptions = 
       const inlineTokens = inline?.children ?? [];
       if (inlineTokens.length === 1 && inlineTokens[0].type === "image") {
         const image = inlineTokens[0];
+        // `![alt](src "caption")`: the title is the figure caption, as for a marginalia image.
+        const title = image.attrGet("title");
         children.push({
           id: nextId("image"),
           type: "image",
           src: String(image.attrGet("src") ?? ""),
           alt: image.content,
           width: image.attrGet("width") === null || image.attrGet("width") === undefined ? undefined : String(image.attrGet("width")),
+          ...(title ? { caption: String(title) } : {}),
         });
       } else {
         children.push({ id: nextId("paragraph"), type: "paragraph", runs: inlineRuns(inlineTokens) });
