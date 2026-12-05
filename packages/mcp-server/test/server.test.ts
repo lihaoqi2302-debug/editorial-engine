@@ -1,13 +1,25 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, symlinkSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { findProjectRoot } from "@editorial/layout-engine";
+
+// These tests run against the real workspace, because rendering needs its fonts and packages,
+// so the server's document store is the real one. Whatever the tests store is removed once they
+// are over: it used to stay in the store as if it were someone's documents.
+const storeDirectory = resolve(findProjectRoot(), ".editorial/documents");
+const storedBefore = new Set(existsSync(storeDirectory) ? readdirSync(storeDirectory) : []);
+after(() => {
+  if (!existsSync(storeDirectory)) return;
+  for (const name of readdirSync(storeDirectory)) {
+    if (!storedBefore.has(name)) rmSync(resolve(storeDirectory, name), { recursive: true, force: true });
+  }
+});
 
 test("MCP renders and hot-patches a document", async () => {
   const root = findProjectRoot();

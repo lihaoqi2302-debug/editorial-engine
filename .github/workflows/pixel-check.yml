@@ -28,6 +28,10 @@ jobs:
       - name: Record deterministic artifact hashes
         run: node --experimental-strip-types packages/layout-engine/src/pixel-check.ts --write dist --root dist --platform ${{ matrix.os }} --output benchmarks/platforms/${{ matrix.os }}/manifest.json
       - name: Record that cross-platform comparison is not run
+        # The tool exits 1 for a single-platform report on purpose: "not-run" must never pass
+        # as a verdict. The report itself is what this step is after, so the exit code is not
+        # a failure of the job. Without this line the step failed and nothing was uploaded.
+        continue-on-error: true
         run: node --experimental-strip-types packages/layout-engine/src/pixel-check.ts benchmarks/platforms/${{ matrix.os }}/manifest.json --root dist --output benchmarks/platforms/${{ matrix.os }}/comparison.json
       - name: Upload hashes and comparison status
         uses: actions/upload-artifact@v4

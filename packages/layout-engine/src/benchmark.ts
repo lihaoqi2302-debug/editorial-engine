@@ -293,7 +293,7 @@ export async function runBenchmark(
       reassemblyInstrumentation: {
         available: true,
         field: "reassembleDurationMs",
-        reason: "Measured while loading the original PDF, copying only the replacement page, removing/inserting at the target index, saving and writing the final PDF; target compilation and measurement remain separate.",
+        reason: "Measured from copying the replacement page, removing/inserting it at the target index, saving and writing the final PDF; loading the original and the single-page PDF happens before the timer starts. Target compilation and measurement remain separate.",
       },
     },
     totalDurationMs: Math.round(dependencies.now() - started),
