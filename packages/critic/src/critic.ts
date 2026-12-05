@@ -20,7 +20,7 @@ import {
   type DeckSlideMeasurement,
 } from "@editorial/layout-engine";
 
-import { checkA4Layout, imagePageKey, type A4LayoutChecks } from "./a4.ts";
+import { checkA4Layout, imagePageKey, type A4LayoutChecks, type ImagePlacement } from "./a4.ts";
 
 export interface CriticCheck {
   id: string;
@@ -213,6 +213,16 @@ function contrast(a: string, b: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
 }
 
+function renderedDpi(info: ImageInfo, placement: ImagePlacement): number {
+  const sourceAspect = info.width / info.height;
+  const displayedAspect = placement.intrinsicAspect;
+  const swapAxes = displayedAspect !== undefined
+    && Math.abs(Math.log(displayedAspect * sourceAspect)) < Math.abs(Math.log(displayedAspect / sourceAspect));
+  const horizontal = (swapAxes ? info.height : info.width) * 72 / placement.widthPt;
+  const vertical = (swapAxes ? info.width : info.height) * 72 / placement.heightPt;
+  return placement.fit === "contain" ? Math.max(horizontal, vertical) : Math.min(horizontal, vertical);
+}
+
 function imageWidthInches(width: string | undefined, contentWidthInches: number, fallbackPercent = 88): number {
   const value = width ?? `${fallbackPercent}%`;
   const percent = /^([\d.]+)%$/.exec(value);
@@ -273,6 +283,7 @@ export function criticDocument(document: EditorialDocument, options: CriticOptio
 
   const a4 = document.mode === "a4" ? checkA4Layout(document, options.pdfPath, errors) : undefined;
   const images = collectDocumentImages(document);
+  const evaluatedPlacements = new Set<string>();
   for (const image of images) {
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(image.src)) {
       errors.push({ id: `image-${image.nodeId}`, status: "error", message: `离线管线拒绝远程图像: ${image.src}` });
@@ -288,11 +299,19 @@ export function criticDocument(document: EditorialDocument, options: CriticOptio
       continue;
     }
     try {
+      const key = imagePageKey(image.nodeId, image.src);
+      const placements = a4?.imagePlacements.get(key) ?? [];
+      if (evaluatedPlacements.has(key)) continue;
+      if (placements.length) evaluatedPlacements.add(key);
       const info = imageInfo(path);
-      const widthInches = imageWidthInches(image.width, contentWidthInches);
-      const dpi = info.width / widthInches;
-      if (dpi < 200) {
-        const page = a4?.imagePages.get(imagePageKey(image.nodeId, image.src)) ?? a4?.imagePages.get(image.nodeId);
+      const measured = placements.reduce<{ dpi: number; page: number } | undefined>((lowest, placement) => {
+        const dpi = renderedDpi(info, placement);
+        return !lowest || dpi < lowest.dpi ? { dpi, page: placement.page } : lowest;
+      }, undefined);
+      const dpi = measured?.dpi ?? info.width / imageWidthInches(image.width, contentWidthInches);
+      // The PDF layout and the size calculation can round an exact 200 DPI slightly down.
+      if (dpi + 1e-6 < 200) {
+        const page = measured?.page ?? a4?.imagePages.get(key) ?? a4?.imagePages.get(image.nodeId);
         const location = page ? `第 ${page} 页 ` : "";
         errors.push({
           id: `image-${image.nodeId}`, nodeId: image.nodeId, page, status: "error",

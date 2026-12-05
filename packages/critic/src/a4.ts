@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { reportLayoutPath, reportLayoutSchema, reportLayoutTargets, type ReportLayout } from "@editorial/layout-engine";
+import { reportLayoutPath, reportLayoutSchema, reportLayoutTargets, type ReportImageGeometry, type ReportLayout } from "@editorial/layout-engine";
 import type { EditorialDocument } from "@editorial/semantic-schema";
 import type { CriticCheck } from "./critic.ts";
 
@@ -16,6 +16,10 @@ export interface A4LayoutChecks {
   featurePanes: number;
 }
 
+export interface ImagePlacement extends ReportImageGeometry {
+  page: number;
+}
+
 const PAGE_BOTTOM = 277 / 25.4 * 72;
 const TOLERANCE_PT = 0.5;
 
@@ -26,10 +30,11 @@ export function imagePageKey(id: string, source: string): string {
 export function checkA4Layout(document: EditorialDocument, pdfPath: string | undefined, errors: CriticCheck[]) {
   const metrics: A4LayoutChecks = { status: "not-needed", tables: [], notes: 0, featurePanes: 0 };
   const imagePages = new Map<string, number>();
+  const imagePlacements = new Map<string, ImagePlacement[]>();
   const targets = reportLayoutTargets(document.children);
-  if (!targets.length) return { metrics, imagePages };
+  if (!targets.length) return { metrics, imagePages, imagePlacements };
   metrics.status = "not-run";
-  if (!pdfPath) return { metrics, imagePages };
+  if (!pdfPath) return { metrics, imagePages, imagePlacements };
 
   const path = reportLayoutPath(pdfPath);
   let layout: ReportLayout;
@@ -46,7 +51,7 @@ export function checkA4Layout(document: EditorialDocument, pdfPath: string | und
   } catch (error) {
     metrics.status = "unavailable";
     errors.push({ id: "a4-layout", status: "error", message: `无法复核 A4 版面：${(error as Error).message}` });
-    return { metrics, imagePages };
+    return { metrics, imagePages, imagePlacements };
   }
   metrics.status = "complete";
   const byPage = (a: number, b: number) => a - b;
@@ -62,6 +67,11 @@ export function checkA4Layout(document: EditorialDocument, pdfPath: string | und
       case "image": {
         const key = marker.source ? imagePageKey(id, marker.source) : id;
         if (!imagePages.has(key)) imagePages.set(key, page);
+        if (marker.geometry) {
+          const placements = imagePlacements.get(key) ?? [];
+          placements.push({ page, ...marker.geometry });
+          imagePlacements.set(key, placements);
+        }
         break;
       }
       case "feature-text":
@@ -114,5 +124,5 @@ export function checkA4Layout(document: EditorialDocument, pdfPath: string | und
       previousEnd = end;
     }
   }
-  return { metrics, imagePages };
+  return { metrics, imagePages, imagePlacements };
 }

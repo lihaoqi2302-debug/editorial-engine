@@ -85,6 +85,6 @@ test("a standalone image takes its caption from the title attribute and renders 
 
   // Without a title the image stays an uncaptioned figure, exactly as before.
   const plain = generateTypst(parseMarkdown("![无图注](assets/a.png)", { mode: "a4" }), typstOptions);
-  assert.match(plain, /#figure\(image\([^\n]*\)/);
+  assert.match(plain, /#figure\(editorial-measured-image\([^\n]*\)/);
   assert.doesNotMatch(plain, /caption:/);
 });

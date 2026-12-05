@@ -1,4 +1,5 @@
 #import "../tokens/tokens.typ": editorial-themes
+#import "artwork.typ": editorial-image-geometry
 
 #let apply-knowledge-book(theme: "paper", language: "zh", running-title: "", body) = {
   let t = editorial-themes.at(theme)
@@ -105,9 +106,13 @@
 }
 
 // Keep all technical figure content visible and cap very tall assets.
-#let knowledge-book-artwork(src, width: 88%, alt: "") = layout(size => {
-  let drawing = image(src, width: width, alt: alt, fit: "contain")
-  let placed = measure(drawing, width: size.width)
-  if placed.height <= 96mm { drawing }
-  else { image(src, width: width, height: 96mm, alt: alt, fit: "contain") }
+#let knowledge-book-artwork(src, width: 88%, alt: "", report-image: none) = layout(size => {
+  let natural = image(src, width: width, alt: alt, fit: "contain")
+  let height = measure(natural, width: size.width).height
+  let drawing = if height <= 96mm { natural }
+                else { image(src, width: width, height: 96mm, alt: alt, fit: "contain") }
+  if report-image != none {
+    editorial-image-geometry(report-image, src, measure(drawing, width: size.width, height: size.height))
+  }
+  drawing
 })

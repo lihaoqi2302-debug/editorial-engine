@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { crc32, deflateSync } from "node:zlib";
 import {
   findProjectRoot,
   parseMarkdown,
   reflowDeckDocument,
+  renderDocumentAsync,
   renderMarkdownAsync,
   type DeckSlideMeasurement,
 } from "@editorial/layout-engine";
@@ -406,4 +408,90 @@ test("A4 reports the overflowing feature pane by page and node", async (t) => {
   const report = criticDocument(rendered.renderedDocument, { root, pdfPath: rendered.pdfPath, assetRoot: resolve(root, "examples") });
   assert.ok(report.errors.some((issue) => issue.id.startsWith("a4-feature-overflow") && issue.page === 2
     && issue.nodeId === rendered.renderedDocument.children[0].id));
+});
+
+function portraitFixture(t: TestContext, width = 600, height = 1800, rotate = false) {
+  const root = findProjectRoot();
+  const parent = resolve(root, ".editorial/test-output");
+  mkdirSync(parent, { recursive: true });
+  const directory = mkdtempSync(resolve(parent, "printed-resolution-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2], 8);
+  const chunk = (name: string, data: Buffer) => {
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(data.length);
+    const value = Buffer.concat([Buffer.from(name), data]);
+    const checksum = Buffer.alloc(4);
+    checksum.writeUInt32BE(crc32(value));
+    return Buffer.concat([size, value, checksum]);
+  };
+  writeFileSync(resolve(directory, "portrait.png"), Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", header),
+    ...(rotate ? [chunk("eXIf", Buffer.from([
+      73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+    ]))] : []),
+    chunk("IDAT", deflateSync(Buffer.alloc((width * 3 + 1) * height))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]));
+  return { root, assetRoot: directory, output: resolve(directory, "decision.pdf"), preview: false };
+}
+
+test("the book reports actual printed resolution for a height-capped portrait", async (t) => {
+  const options = portraitFixture(t);
+  const rendered = await renderMarkdownAsync("# 纵向配图校样\n\n![纵向图片](portrait.png)", { template: "knowledge-book" }, options);
+  const report = criticDocument(rendered.renderedDocument, { ...options, pdfPath: rendered.pdfPath });
+  assert.equal(report.status, "pass", report.errors.map((error) => error.message).join("; "));
+  assert.ok(report.checks.some((check) => /476 DPI/.test(check.message)));
+});
+
+test("the A4 critic distinguishes contain from cover in identical boxes", async (t) => {
+  const options = portraitFixture(t);
+  const layout = (fit: string) => "\`\`\`layout\n" + JSON.stringify({
+    type: "advanced-image", src: "portrait.png", width: "120mm", height: "96mm", fit,
+  }) + "\n\`\`\`";
+  const rendered = await renderMarkdownAsync("# 落版尺寸\n\n" + layout("contain") + "\n\n" + layout("cover"), {}, options);
+  const report = criticDocument(rendered.renderedDocument, { ...options, pdfPath: rendered.pdfPath });
+  const images = rendered.renderedDocument.children.filter((node) => node.type === "advanced-image");
+  assert.ok(report.checks.some((check) => check.id === `image-${images[0].id}` && /(476|48[0-5]) DPI/.test(check.message)));
+  const errors = report.errors.filter((error) => error.id.startsWith("image-"));
+  assert.deepEqual(errors.map(({ nodeId, page }) => ({ nodeId, page })), [{ nodeId: images[1].id, page: 3 }]);
+  assert.match(errors[0].message, /12[7-9] DPI/);
+});
+
+test("a rotated photo is checked with the pixel orientation used by Typst", async (t) => {
+  const options = portraitFixture(t, 300, 900, true);
+  const rendered = await renderMarkdownAsync("# 手机照片\n\n![旋转照片](portrait.png)", { template: "knowledge-book" }, options);
+  const report = criticDocument(rendered.renderedDocument, { ...options, pdfPath: rendered.pdfPath });
+  assert.ok(report.errors.some((issue) => /153 DPI/.test(issue.message)), JSON.stringify(report.checks));
+});
+
+test("exact 200 DPI passes while an enlarged copy of the raster is blocked", async (t) => {
+  const options = portraitFixture(t, 47, 47);
+  const layout = (width: string) => "\`\`\`layout\n" + JSON.stringify({
+    type: "advanced-image", src: "portrait.png", width, height: width, fit: "contain",
+  }) + "\n\`\`\`";
+  const rendered = await renderMarkdownAsync("# 分辨率阈值\n\n" + layout("5.969mm") + "\n\n" + layout("6.05mm"), {}, options);
+  const report = criticDocument(rendered.renderedDocument, { ...options, pdfPath: rendered.pdfPath });
+  const errors = report.errors.filter((error) => error.id.startsWith("image-"));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /197 DPI/);
+});
+
+test("reused imagery in one node is rated once at its lowest placed resolution", async (t) => {
+  const options = portraitFixture(t, 600, 600);
+  const document = parseMarkdown("# 重复配图\n\n小图 ![缩图](portrait.png) 大图 ![放大](portrait.png)");
+  const paragraph = document.children.find((node) => node.type === "paragraph");
+  assert.ok(paragraph);
+  const images = paragraph.runs.filter((run) => run.type === "image");
+  images[0].width = "30pt";
+  images[1].width = "240pt";
+  const rendered = await renderDocumentAsync(document, options);
+  const report = criticDocument(rendered.renderedDocument, { ...options, pdfPath: rendered.pdfPath });
+  const errors = report.errors.filter((issue) => issue.id === `image-${paragraph.id}`);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].message, /180 DPI/);
 });

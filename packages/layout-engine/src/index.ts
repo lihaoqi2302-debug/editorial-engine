@@ -25,6 +25,6 @@ export { reflowDeckDocument } from "./deck-reflow.ts";
 export type { DeckReflowChange, DeckReflowResult } from "./deck-reflow.ts";
 export type { DeckMeasurementReport, DeckSlideMeasurement } from "./measure.ts";
 
-export { needsReportLayout, reportLayoutPath, reportLayoutSchema, reportLayoutTargets, type ReportLayout } from "./report-layout.ts";
+export { needsReportLayout, reportLayoutPath, reportLayoutSchema, reportLayoutTargets, type ReportImageGeometry, type ReportLayout } from "./report-layout.ts";
 export { compareManifests, createManifest } from "./pixel-check.ts";
 export { editorialTemplates, describeTemplate, type TemplatePlan } from "./templates.ts";

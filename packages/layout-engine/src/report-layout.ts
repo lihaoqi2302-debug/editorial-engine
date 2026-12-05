@@ -72,11 +72,20 @@ export const reportLayoutQuery = `{
 }`;
 
 const position = { id: z.string(), page: z.number().int().positive(), y: z.number().finite() };
+const imageGeometrySchema = z.object({
+  widthPt: z.number().finite().positive(),
+  heightPt: z.number().finite().positive(),
+  fit: z.enum(["contain", "cover", "stretch"]),
+  intrinsicAspect: z.number().finite().positive().optional(),
+});
+export type ReportImageGeometry = z.infer<typeof imageGeometrySchema>;
+
 const markerSchema = z.discriminatedUnion("kind", [
   z.object({
     ...position,
     kind: z.enum(["image", "table-header", "table-row", "note-start", "note-end"]),
     source: z.string().optional(),
+    geometry: imageGeometrySchema.optional(),
   }),
   z.object({
     ...position, kind: z.literal("feature-text"),

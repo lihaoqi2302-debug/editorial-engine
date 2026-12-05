@@ -1,4 +1,5 @@
 #import "../tokens/tokens.typ": *
+#import "artwork.typ": *
 #import "knowledge-book.typ": *
 
 #let editorial-cover(title, subtitle: none, author: none, theme: "paper") = {
@@ -120,12 +121,6 @@
       text(size: 10pt, fill: t.ink, body)
     },
   )
-}
-
-// Markers have zero extent. The critic reads these from the same source as the PDF.
-#let editorial-a4-marker(id, kind, details: (:)) = context {
-  let pos = here().position()
-  [#metadata((id: id, kind: kind, page: pos.page, y: pos.y.pt(), ..details)) <editorial-a4-layout>]
 }
 
 #let editorial-table(headers, rows, widths: none, theme: "paper", id: none) = {
@@ -351,7 +346,8 @@
     )
   }
   block(width: width, breakable: false, {
-    if report-image != none {
+    let measured = report-image != none and report-image.at("raster", default: false)
+    if report-image != none and not measured {
       editorial-a4-marker(report-image.node-id, "image", details: (source: report-image.source))
     }
     // The outer box, not the decoded image's aspect ratio, owns the geometry.
@@ -362,7 +358,12 @@
       inset: inset,
       clip: true,
       fill: if fit == "stretch" { background } else { none },
-      artwork,
+      if measured {
+        layout(size => {
+          editorial-image-geometry(report-image, src, size, fit: fit)
+          artwork
+        })
+      } else { artwork },
     )
     if caption != none {
       v(2.2mm)
@@ -391,6 +392,7 @@
   caption: none,
   id: none,
   image-source: none,
+  image-raster: false,
 ) = {
   assert(image-side == "left" or image-side == "right", message: "editorial-adv-feature-pane image-side must be left or right")
   assert(image-ratio > 0 and image-ratio < 1, message: "editorial-adv-feature-pane image-ratio must be between 0 and 1")
@@ -428,7 +430,7 @@
     align-x: "center",
     align-y: "center",
     caption: caption,
-    report-image: if id == none or image-source == none { none } else { (node-id: id, source: image-source) },
+    report-image: if id == none or image-source == none { none } else { (node-id: id, source: image-source, raster: image-raster) },
     theme: theme,
   )
   block(width: editorial-adv-content-width, height: pane-height, breakable: false, {
@@ -457,6 +459,7 @@
   continuation-title: none,
   id: none,
   image-source: none,
+  image-raster: false,
 ) = {
   editorial-adv-feature-pane(
     kicker,
@@ -466,6 +469,7 @@
     image-side: "right",
     id: id,
     image-source: image-source,
+    image-raster: image-raster,
     theme: theme,
     fit: fit,
     height: height,
@@ -482,6 +486,7 @@
     image-side: "left",
     id: id,
     image-source: image-source,
+    image-raster: image-raster,
     theme: theme,
     fit: fit,
     height: height,

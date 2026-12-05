@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { PDFDocument, PDFName } from "pdf-lib";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { findProjectRoot, renderMarkdown } from "../src/index.ts";
+import { decodePng } from "../src/png.ts";
+import { findProjectRoot, parseMarkdown, renderDocument, renderMarkdown } from "../src/index.ts";
 
 // The Markdown fidelity tests check the AST and the Typst source. This one proves the source
 // compiles and paginates: a nested list, a code block and a quote inside an item, adjacent
@@ -105,4 +106,57 @@ test("renders one-column and one-row Markdown tables as real tables", () => {
     });
     assert.ok(result.pageCount > 0);
   }
+});
+
+test("long inline identifiers wrap; both tails remain visible inside the A4 margin", (t) => {
+  const root = findProjectRoot();
+  const parent = resolve(root, ".editorial/test-output");
+  mkdirSync(parent, { recursive: true });
+  const directory = mkdtempSync(resolve(parent, "inline-code-wrap-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const stem = "ReleaseArtifactChecksum" + "A1b2c3d4e5f6".repeat(18);
+  const previews = ["TAIL-END-ONE", "TAIL-END-TWO"].map((tail, index) => {
+    const markdown = `# 技术说明\n\n构建标识 \`${stem}${tail}\`。\n\n后续正文。`;
+    const result = renderMarkdown(markdown, { template: "knowledge-book" }, {
+      root, output: resolve(directory, `p${index}.pdf`), ppi: 72,
+    });
+    assert.equal(result.pageCount, 1);
+    return decodePng(readFileSync(result.previewPaths[0]));
+  });
+  assert.notDeepEqual(previews[0].data, previews[1].data, "the different tails must change the visible page");
+  for (const { width, height, data } of previews) {
+    for (let y = 58; y < height - 65; y++) {
+      for (let x = width - 32; x < width; x++) {
+        const offset = (y * width + x) * 4;
+        assert.ok(data[offset] > 195 && data[offset + 1] > 195 && data[offset + 2] > 195, "no text may run into the right page margin");
+      }
+    }
+  }
+});
+
+test("measuring a raster icon preserves its inline position between text runs", (t) => {
+  const root = findProjectRoot();
+  const parent = resolve(root, ".editorial/test-output");
+  mkdirSync(parent, { recursive: true });
+  const directory = mkdtempSync(resolve(parent, "inline-raster-position-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(resolve(directory, "icon.png"), Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64",
+  ));
+  const document = parseMarkdown("前文 ![红色](icon.png) 后文");
+  const paragraph = document.children[0];
+  assert.ok(paragraph.type === "paragraph");
+  const icon = paragraph.runs.find((run) => run.type === "image");
+  assert.ok(icon);
+  icon.width = "12pt";
+  const result = renderDocument(document, {
+    root, assetRoot: directory, output: resolve(directory, "inline.pdf"), ppi: 72,
+  });
+  const { data, width } = decodePng(readFileSync(result.previewPaths.at(-1)!));
+  const redPixels = [];
+  for (let offset = 0; offset < data.length; offset += 4) {
+    if (data[offset] > 225 && data[offset + 1] < 36 && data[offset + 2] < 36) redPixels.push((offset / 4) % width);
+  }
+  assert.ok(redPixels.length > 50);
+  assert.ok(redPixels.every((x) => x >= 75 && x < 125), "the icon should appear immediately after the first two characters");
 });

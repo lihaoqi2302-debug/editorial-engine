@@ -18,7 +18,7 @@ npm run render -- --input examples/report.md --output dist/my-report.pdf
 npm run critic -- --ast dist/my-report.pdf.ast.json --pdf dist/my-report.pdf --asset-root examples
 ```
 
-普通渲染的输出留在项目目录内。图片路径相对于输入文件目录，也可以用 `--asset-root` 指定配图目录。
+普通渲染的输出留在项目目录内。图片路径相对于输入文件目录，也可以用 `--asset-root` 指定配图目录。长行内代码会随正文折行，源文件里的标识保持完整。
 
 ## 文书模板
 

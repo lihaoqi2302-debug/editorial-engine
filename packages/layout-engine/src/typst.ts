@@ -20,6 +20,7 @@ export interface TypstRenderOptions {
   deckSlides?: number[];
   reportNodeId?: string;
   bookArtwork?: boolean;
+  inlineCodeBudget?: number;
 };
 
 /**
@@ -60,11 +61,57 @@ function typstArray(values: string[]): string {
 }
 
 function reportImageDetails(id: string, src: string): string {
-  return `(node-id: ${typstString(id)}, source: ${typstString(src)})`;
+  return `(node-id: ${typstString(id)}, source: ${typstString(src)}${isMeasuredRaster(src) ? ", raster: true" : ""})`;
 }
 
-function renderRuns(runs: InlineRun[], options: TypstRenderOptions): string {
-  return runs
+const codeGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function inlineCode(value: string, budget = 28): { source: string; wraps: boolean } {
+  const unbroken = { source: `#raw(${typstString(value)}, block: false)`, wraps: false };
+  if (value.length <= budget / 2) return unbroken;
+  const segments = Array.from(codeGraphemes.segment(value), ({ segment }) =>
+    ({ segment, width: /^[\x00-\x7f]+$/.test(segment) ? segment.length : 2 }));
+  if (segments.reduce((total, entry) => total + entry.width, 0) <= budget) {
+    return unbroken;
+  }
+  // Independent inline boxes can break across lines without inserting invisible
+  // characters or hyphens into the copied identifier.
+  const limit = Math.min(12, budget);
+  const boxes: string[] = [];
+  let part = "";
+  let width = 0;
+  for (const entry of segments) {
+    if (part && width + entry.width > limit) {
+      boxes.push(`#box(raw(${typstString(part)}, block: false))`);
+      part = "";
+      width = 0;
+    }
+    part += entry.segment;
+    width += entry.width;
+  }
+  if (part) boxes.push(`#box(raw(${typstString(part)}, block: false))`);
+  return { source: boxes.join(""), wraps: true };
+}
+
+function isMeasuredRaster(src: string): boolean {
+  return /\.(?:png|jpe?g)$/i.test(src);
+}
+
+function artworkExpression(src: string, width: string, alt: string, options: TypstRenderOptions, inline = false): string {
+  const source = typstString(options.resolveImage(src));
+  const report = options.reportNodeId && isMeasuredRaster(src) ? reportImageDetails(options.reportNodeId, src) : undefined;
+  const name = options.bookArtwork ? "knowledge-book-artwork" : report ? "editorial-measured-image" : "image";
+  const description = alt ? `, alt: ${typstString(alt)}` : "";
+  const length = typstLength(width);
+  if (inline && report && !options.bookArtwork) {
+    return `box(width: ${length}, editorial-measured-image(${source}, width: 100%${description}, report-image: ${report}))`;
+  }
+  return `${name}(${source}, width: ${length}${description}${report ? `, report-image: ${report}` : ""})`;
+}
+
+function renderRuns(runs: InlineRun[], options: TypstRenderOptions, paragraph = false): string {
+  let wrapsCode = false;
+  const body = runs
     .map((run) => {
       switch (run.type) {
         case "text":
@@ -73,15 +120,16 @@ function renderRuns(runs: InlineRun[], options: TypstRenderOptions): string {
           return `#strong(${typstText(run.text)})`;
         case "emphasis":
           return `#emph(${typstText(run.text)})`;
-        case "code":
-          return `#raw(${typstString(run.text)}, block: false)`;
+        case "code": {
+          const code = inlineCode(run.text, options.inlineCodeBudget);
+          wrapsCode ||= code.wraps;
+          return code.source;
+        }
         case "link":
           return `#link(${typstString(run.href)})[#${typstText(run.text)}]`;
         case "image": {
-          const alt = (options.bookArtwork || run.href !== undefined) && run.alt ? `, alt: ${typstString(run.alt)}` : "";
-          const image = options.bookArtwork ? "knowledge-book-artwork" : "image";
-          const drawing = `#${image}(${typstString(options.resolveImage(run.src))}, width: ${typstLength(run.width ?? "80%")}${alt})`;
-          const mark = options.reportNodeId
+          const drawing = `#${artworkExpression(run.src, run.width ?? "80%", options.bookArtwork || run.href !== undefined ? run.alt : "", options, true)}`;
+          const mark = options.reportNodeId && !isMeasuredRaster(run.src)
             ? `#editorial-a4-marker(${typstString(options.reportNodeId)}, "image", details: (source: ${typstString(run.src)}))`
             : "";
           return run.href === undefined ? `${mark}${drawing}` : `#link(${typstString(run.href)})[${mark}${drawing}]`;
@@ -92,6 +140,8 @@ function renderRuns(runs: InlineRun[], options: TypstRenderOptions): string {
     })
     // No separator: the runs are adjacent, and any space the source had is part of a text run.
     .join("");
+  // Justification can stretch the space before a wrapped identifier across the line.
+  return paragraph && wrapsCode ? `#{ set par(justify: false); [${body}] }` : body;
 }
 
 /**
@@ -118,7 +168,7 @@ function renderAdvancedImage(node: Extract<EditorialNode, { type: "advanced-imag
 function renderFeatureSpread(node: Extract<EditorialNode, { type: "feature-spread" }>, document: EditorialDocument, options: TypstRenderOptions): string {
   const image = node.image;
   const continuation = node.continuation ? `[${renderRuns(node.continuation, options)}]` : "none";
-  return `#editorial-adv-feature-spread(${typstString(node.kicker)}, ${typstString(node.title)}, [${renderRuns(node.body, options)}], ${typstString(options.resolveImage(image.src))}, continuation: ${continuation}, continuation-title: ${node.continuationTitle ? typstString(node.continuationTitle) : "none"}, theme: ${typstString(document.theme)}, fit: ${typstString(image.fit ?? "cover")}, height: ${typstLength(node.height ?? "211mm")}, image-ratio: ${node.imageRatio ?? 0.58}, id: ${typstString(node.id)}, image-source: ${typstString(image.src)}, gap: ${typstLength(node.gap ?? "10mm")}, caption: ${image.caption ? typstText(image.caption) : "none"})`;
+  return `#editorial-adv-feature-spread(${typstString(node.kicker)}, ${typstString(node.title)}, [${renderRuns(node.body, options)}], ${typstString(options.resolveImage(image.src))}, continuation: ${continuation}, continuation-title: ${node.continuationTitle ? typstString(node.continuationTitle) : "none"}, theme: ${typstString(document.theme)}, fit: ${typstString(image.fit ?? "cover")}, height: ${typstLength(node.height ?? "211mm")}, image-ratio: ${node.imageRatio ?? 0.58}, id: ${typstString(node.id)}, image-source: ${typstString(image.src)}${isMeasuredRaster(image.src) ? ", image-raster: true" : ""}, gap: ${typstLength(node.gap ?? "10mm")}, caption: ${image.caption ? typstText(image.caption) : "none"})`;
 }
 
 function renderThesisPage(node: Extract<EditorialNode, { type: "thesis-page" }>, document: EditorialDocument, options: TypstRenderOptions): string {
@@ -165,7 +215,7 @@ function renderCrossGrid(node: Extract<EditorialNode, { type: "cross-grid" }>, d
 function renderMarginaliaBlock(block: MarginaliaBlock, document: EditorialDocument, options: TypstRenderOptions, index: number): string {
   switch (block.type) {
     case "paragraph":
-      return renderRuns(block.runs, options);
+      return renderRuns(block.runs, options, true);
     case "list": {
       const items = block.items.map((item) => `[${renderRuns(item, options)}]`).join(", ");
       const start = block.ordered && block.start !== undefined && block.start !== 1 ? `start: ${block.start}, ` : "";
@@ -174,12 +224,9 @@ function renderMarginaliaBlock(block: MarginaliaBlock, document: EditorialDocume
     case "table":
       return renderTable(block.headers, block.rows, undefined, document.theme, options.reportNodeId ? `${options.reportNodeId}-table-${index + 1}` : undefined);
     case "image": {
-      const source = typstString(options.resolveImage(block.src));
-      const width = typstLength(block.width ?? "88%");
-      const figure = options.bookArtwork
-        ? `knowledge-book-artwork(${source}, width: ${width}, alt: ${typstString(block.alt)}), kind: image`
-        : `image(${source}, width: ${width})`;
-      const mark = options.reportNodeId
+      const usesWrapper = options.bookArtwork || (options.reportNodeId && isMeasuredRaster(block.src));
+      const figure = `${artworkExpression(block.src, block.width ?? "88%", options.bookArtwork ? block.alt : "", options)}${usesWrapper ? ", kind: image" : ""}`;
+      const mark = options.reportNodeId && !isMeasuredRaster(block.src)
         ? `#editorial-a4-marker(${typstString(options.reportNodeId)}, "image", details: (source: ${typstString(block.src)}))`
         : "";
       return block.caption
@@ -200,7 +247,7 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
     case "heading":
       return `#heading(level: ${node.depth})[${renderRuns(node.runs, options)}]`;
     case "paragraph":
-      return `${renderRuns(node.runs, options)}\n#v(0.25em)`;
+      return `${renderRuns(node.runs, options, true)}\n#v(0.25em)`;
     case "list": {
       const items = node.items.map((item) => renderListItem(item, document, options)).join(", ");
       const start = node.ordered && node.start !== undefined && node.start !== 1 ? `start: ${node.start}, ` : "";
@@ -213,11 +260,8 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
     case "table":
       return renderTable(node.headers, node.rows, node.widths, document.theme, document.mode === "a4" ? node.id : undefined);
     case "image": {
-      const source = typstString(options.resolveImage(node.src));
-      const width = typstLength(node.width ?? "88%");
-      const figure = document.template === "knowledge-book"
-        ? `knowledge-book-artwork(${source}, width: ${width}, alt: ${typstString(node.alt)}), kind: image`
-        : `image(${source}, width: ${width})`;
+      const usesWrapper = options.bookArtwork || (options.reportNodeId && isMeasuredRaster(node.src));
+      const figure = `${artworkExpression(node.src, node.width ?? "88%", options.bookArtwork ? node.alt : "", options)}${usesWrapper ? ", kind: image" : ""}`;
       const label = document.mode === "a4" ? ` #label(${typstString(`editorial-a4-image:${node.id}`)})` : "";
       return node.caption
         ? `#figure(${figure}, caption: ${typstText(node.caption)})${label}`
@@ -232,7 +276,7 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
     case "marginalia": {
       const body = node.body.map((block, index) => `[${renderMarginaliaBlock(block, document, options, index)}]`).join(",\n");
       const label = node.label ? `[${renderRuns([{ type: "text", text: node.label }], options)}]` : "none";
-      return `#editorial-marginalia(${typstString(node.id)}, (${body},), [${renderRuns(node.note, options)}], label: ${label}, mode: ${typstString(document.mode)}, theme: ${theme})`;
+      return `#editorial-marginalia(${typstString(node.id)}, (${body},), [${renderRuns(node.note, document.mode === "a4" ? { ...options, inlineCodeBudget: 12 } : options)}], label: ${label}, mode: ${typstString(document.mode)}, theme: ${theme})`;
     }
     case "diagram": {
       if (node.kind === "cetz") {
