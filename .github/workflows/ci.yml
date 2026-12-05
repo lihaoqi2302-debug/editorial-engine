@@ -17,10 +17,7 @@ jobs:
         with:
           typst-version: 0.15.1
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run quality
-      - run: npm run quality:a4
+      - run: npm run verify
       - run: npm run render:all
       - run: npm run critic -- --ast dist/report.pdf.ast.json --pdf dist/report.pdf --asset-root examples --output dist/report.critic.json
       - run: npm run critic -- --ast dist/deck.pdf.ast.json --pdf dist/deck.pdf --asset-root examples --output dist/deck.critic.json
@@ -32,6 +29,6 @@ jobs:
             dist/*.png
             dist/*.critic.json
             dist/*.layout.json
-            benchmarks/quality-corpus/output/quality-report.json
+            .editorial/quality-deck/quality-report.json
             .editorial/quality-a4/quality-report.json
           include-hidden-files: true

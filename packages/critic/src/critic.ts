@@ -125,7 +125,15 @@ function imageInfo(path: string): ImageInfo {
 }
 
 /** Every image of a block, including inline images and those nested in list items. */
-function collectImages(node: EditorialNode, images: Array<{ src: string; width?: string; nodeId: string }>): void {
+interface DocumentImage { src: string; width?: string; nodeId: string }
+
+export function collectDocumentImages(document: EditorialDocument): DocumentImage[] {
+  const images: DocumentImage[] = [];
+  for (const node of document.children) collectImages(node, images);
+  return images;
+}
+
+function collectImages(node: EditorialNode, images: DocumentImage[]): void {
   const pushRuns = (runs: InlineRun[]) => {
     for (const run of runs) {
       if (run.type === "image") images.push({ src: run.src, width: run.width ?? "80%", nodeId: node.id });
@@ -264,8 +272,7 @@ export function criticDocument(document: EditorialDocument, options: CriticOptio
   }
 
   const a4 = document.mode === "a4" ? checkA4Layout(document, options.pdfPath, errors) : undefined;
-  const images: Array<{ src: string; width?: string; nodeId: string }> = [];
-  for (const node of document.children) collectImages(node, images);
+  const images = collectDocumentImages(document);
   for (const image of images) {
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(image.src)) {
       errors.push({ id: `image-${image.nodeId}`, status: "error", message: `离线管线拒绝远程图像: ${image.src}` });

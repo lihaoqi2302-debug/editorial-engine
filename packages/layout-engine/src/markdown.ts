@@ -93,9 +93,9 @@ function marginaliaBlockRule(state: StateBlock, startLine: number, endLine: numb
 
 const FRONTMATTER_ENTRY = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/;
 
-function splitFrontmatter(markdown: string): { frontmatter: Frontmatter; body: string } {
+function splitFrontmatter(markdown: string): { frontmatter: Frontmatter; body: string; lineOffset: number } {
   const normalized = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
-  const plain: { frontmatter: Frontmatter; body: string } = { frontmatter: {}, body: normalized };
+  const plain = { frontmatter: {} as Frontmatter, body: normalized, lineOffset: 0 };
   if (!/^---[ \t]*\n/.test(normalized)) return plain;
   const lines = normalized.split("\n");
   const closing = lines.findIndex((line, index) => index > 0 && /^(-{3,}|\.{3})[ \t]*$/.test(line));
@@ -113,7 +113,8 @@ function splitFrontmatter(markdown: string): { frontmatter: Frontmatter; body: s
     // An empty `title:` is a placeholder, not a title: fall through to the next source.
     if (value) frontmatter[match[1]] = value;
   }
-  return { frontmatter, body: lines.slice(closing + 1).join("\n").replace(/^\n/, "") };
+  const body = lines.slice(closing + 1).join("\n");
+  return { frontmatter, body: body.replace(/^\n/, ""), lineOffset: closing + 1 + Number(body.startsWith("\n")) };
 }
 
 /**
@@ -217,6 +218,17 @@ function wrapInlineText(
   if (text || content.length === 0) appendRun(runs, textRun(text));
 }
 
+function imageSource(token: MdToken): string {
+  const source = String(token.attrGet("src") ?? "");
+  if (/^[a-z][a-z0-9+.-]*:/i.test(source) || source.startsWith("//")) return source;
+  try {
+    // markdown-it normalizes URLs. Local assets still need their filesystem spelling.
+    return decodeURIComponent(source);
+  } catch {
+    return source;
+  }
+}
+
 function inlineRuns(tokens: MdToken[] | null, line?: number): InlineRun[] {
   if (!tokens?.length) return [];
   const runs: InlineRun[] = [];
@@ -244,7 +256,7 @@ function inlineRuns(tokens: MdToken[] | null, line?: number): InlineRun[] {
         appendRun(runs, { type: "text", text: "\n" });
         break;
       case "image": {
-        const src = String(token.attrGet("src") ?? "");
+        const src = imageSource(token);
         const widthAttr = token.attrGet("width");
         const width = widthAttr === null || widthAttr === undefined ? undefined : String(widthAttr);
         appendRun(runs, { type: "image", src, alt: token.content, width });
@@ -383,7 +395,7 @@ function marginaliaImageBlock(inlineTokens: MdToken[]): MarginaliaBlock | null {
   const title = image.attrGet("title");
   return {
     type: "image",
-    src: String(image.attrGet("src") ?? ""),
+    src: imageSource(image),
     alt: image.content,
     ...(width === null || width === undefined ? {} : { width: String(width) }),
     ...(title ? { caption: String(title) } : {}),
@@ -648,7 +660,7 @@ function blockAt(tokens: MdToken[], index: number, ctx: ParseContext, nested: bo
           node: {
             id: ctx.nextId("image"),
             type: "image",
-            src: String(image.attrGet("src") ?? ""),
+            src: imageSource(image),
             alt: image.content,
             width: image.attrGet("width") === null || image.attrGet("width") === undefined ? undefined : String(image.attrGet("width")),
             ...(title ? { caption: String(title) } : {}),
@@ -721,9 +733,16 @@ function assignIds(nodes: EditorialNode[]): void {
   nodes.forEach(visit);
 }
 
+export type SourceLines = [first: number, last: number];
+
 export function parseMarkdown(markdown: string, options: MarkdownParseOptions = {}): EditorialDocument {
+  return parseMarkdownWithSources(markdown, options).document;
+}
+
+/** Maps top-level editable nodes to inclusive, one-based lines in the imported Markdown. */
+export function parseMarkdownWithSources(markdown: string, options: MarkdownParseOptions = {}) {
   assertRenderableText(markdown);
-  const { frontmatter, body } = splitFrontmatter(markdown);
+  const { frontmatter, body, lineOffset } = splitFrontmatter(markdown);
   const md = new MarkdownIt({ html: true, linkify: true, typographer: false, breaks: false });
   md.block.ruler.before("blockquote", "marginalia", marginaliaBlockRule, { alt: ["paragraph", "reference", "blockquote", "list"] });
   const tokens = md.parse(body, {});
@@ -735,6 +754,7 @@ export function parseMarkdown(markdown: string, options: MarkdownParseOptions = 
     nextId: (type: string) => `${type}-${String(++sequence).padStart(4, "0")}`,
   };
   const children: EditorialNode[] = [];
+  const lines = new Map<EditorialNode, SourceLines>();
   let index = 0;
   while (index < tokens.length) {
     const parsed = blockAt(tokens, index, ctx, false);
@@ -742,7 +762,11 @@ export function parseMarkdown(markdown: string, options: MarkdownParseOptions = 
       index += 1;
       continue;
     }
-    if (parsed.node) children.push(parsed.node);
+    if (parsed.node) {
+      children.push(parsed.node);
+      const range = tokens[index].map;
+      if (range) lines.set(parsed.node, [range[0] + lineOffset + 1, range[1] + lineOffset]);
+    }
     index = parsed.next;
   }
 
@@ -769,5 +793,10 @@ export function parseMarkdown(markdown: string, options: MarkdownParseOptions = 
     language: (frontmatter.language ?? "zh").split("-")[0].trim(),
     children,
   };
-  return editorialDocumentSchema.parse(document);
+  const sources: Record<string, SourceLines> = {};
+  for (const node of children) {
+    const range = lines.get(node);
+    if (range) sources[node.id] = range;
+  }
+  return { document: editorialDocumentSchema.parse(document), sources };
 }

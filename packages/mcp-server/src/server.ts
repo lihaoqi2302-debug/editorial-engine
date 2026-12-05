@@ -18,14 +18,7 @@ import {
   withDocumentQueue,
 } from "@editorial/layout-engine";
 
-const patchOperationSchema = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("add"), path: z.string(), value: z.unknown() }),
-  z.object({ op: z.literal("remove"), path: z.string() }),
-  z.object({ op: z.literal("replace"), path: z.string(), value: z.unknown() }),
-  z.object({ op: z.literal("test"), path: z.string(), value: z.unknown() }),
-  z.object({ op: z.literal("move"), from: z.string(), path: z.string() }),
-  z.object({ op: z.literal("copy"), from: z.string(), path: z.string() }),
-]);
+import { patchOperationSchema, registerRevisionTools } from "./revision-tools.ts";
 
 /**
  * Resolves a tool argument against the workspace with real-path semantics: a junction or symlink
@@ -180,6 +173,7 @@ export function createEditorialMcpServer(root = findProjectRoot(process.env.EDIT
     },
   );
 
+  registerRevisionTools(server, workspaceReal);
   return server;
 }
 

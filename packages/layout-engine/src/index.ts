@@ -1,4 +1,4 @@
-export { assertRenderableText, parseMarkdown } from "./markdown.ts";
+export { assertRenderableText, parseMarkdown, parseMarkdownWithSources, type SourceLines } from "./markdown.ts";
 export type { MarkdownParseOptions } from "./markdown.ts";
 export { findDeckSlideNumber, generateDeckMeasurementTypst, generateTypst, groupDeckSlides, planDeckLayouts, splitDeckSlides } from "./typst.ts";
 export type { DeckLayout, DeckSlide, DeckSlideGroup, TypstRenderOptions } from "./typst.ts";
@@ -26,3 +26,4 @@ export type { DeckReflowChange, DeckReflowResult } from "./deck-reflow.ts";
 export type { DeckMeasurementReport, DeckSlideMeasurement } from "./measure.ts";
 
 export { needsReportLayout, reportLayoutPath, reportLayoutSchema, reportLayoutTargets, type ReportLayout } from "./report-layout.ts";
+export { compareManifests, createManifest } from "./pixel-check.ts";

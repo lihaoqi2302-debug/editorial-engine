@@ -7,6 +7,7 @@
     "packages/*"
   ],
   "scripts": {
+    "editorial": "node --experimental-strip-types packages/hot-patch/src/cli.ts",
     "render": "node --experimental-strip-types packages/layout-engine/src/cli.ts",
     "render:all": "node --experimental-strip-types packages/layout-engine/src/cli.ts --all",
     "charts": "node --experimental-strip-types packages/charts/src/cli.ts",
@@ -17,7 +18,8 @@
     "bench": "node --experimental-strip-types packages/layout-engine/src/benchmark.ts --warmup 1 --iterations 3 --json benchmarks/performance-report.json",
     "pixel-check": "node --experimental-strip-types packages/layout-engine/src/pixel-check.ts",
     "test": "node --experimental-strip-types --test packages/charts/test/*.test.ts packages/layout-engine/test/*.test.ts packages/hot-patch/test/*.test.ts packages/critic/test/*.test.ts packages/mcp-server/test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "verify": "npm run typecheck && npm test && node --experimental-strip-types packages/critic/src/acceptance.ts --manifest benchmarks/quality-corpus/manifest.json --output .editorial/quality-deck && npm run quality:a4"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
