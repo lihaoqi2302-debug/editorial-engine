@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { RevisionService } from "@editorial/hot-patch";
-import { assertWithinWorkspace } from "@editorial/layout-engine";
+import { assertWithinWorkspace, editorialTemplates } from "@editorial/layout-engine";
 import { z } from "zod";
 
 export const patchOperationSchema = z.discriminatedUnion("op", [
@@ -12,6 +12,8 @@ export const patchOperationSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("move"), from: z.string(), path: z.string() }),
   z.object({ op: z.literal("copy"), from: z.string(), path: z.string() }),
 ]);
+
+export const templateSchema = z.enum(editorialTemplates.map(({ id }) => id)).optional();
 
 const doc_id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/);
 const revision = z.string().regex(/^r-\d{4,}$/);
@@ -26,9 +28,9 @@ export function registerRevisionTools(server: McpServer, root: string): void {
   const service = new RevisionService(root);
   server.registerTool("import_editorial_project", {
     description: "锁定 Markdown 原稿与本地配图，生成可校对的首个草稿。返回节点 ID、来源行和 PDF。",
-    inputSchema: { doc_id, markdown: z.string(), asset_root: z.string().optional(), mode: z.enum(["a4", "deck"]).optional(), theme: z.enum(["paper", "swiss", "dark"]).optional() },
-  }, async ({ doc_id, markdown, asset_root, mode, theme }) => response(await service.importMarkdown({
-    id: doc_id, markdown, mode, theme,
+    inputSchema: { doc_id, markdown: z.string(), asset_root: z.string().optional(), mode: z.enum(["a4", "deck"]).optional(), theme: z.enum(["paper", "swiss", "dark"]).optional(), template: templateSchema },
+  }, async ({ doc_id, markdown, asset_root, mode, theme, template }) => response(await service.importMarkdown({
+    id: doc_id, markdown, mode, theme, template,
     assetRoot: asset_root ? assertWithinWorkspace(root, resolve(root, asset_root), "asset_root") : root,
   })));
 

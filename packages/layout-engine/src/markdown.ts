@@ -8,6 +8,7 @@ import {
   type EditorialMode,
   type EditorialNode,
   type EditorialTheme,
+  type EditorialTemplate,
   type InlineRun,
   type ListItem,
   type MarginaliaBlock,
@@ -17,6 +18,7 @@ export interface MarkdownParseOptions {
   id?: string;
   mode?: EditorialMode;
   theme?: EditorialTheme;
+  template?: EditorialTemplate;
   title?: string;
   author?: string;
 }
@@ -789,6 +791,7 @@ export function parseMarkdownWithSources(markdown: string, options: MarkdownPars
     author: options.author ?? frontmatter.author,
     mode,
     theme: options.theme ?? frontmatter.theme ?? "paper",
+    ...((options.template ?? frontmatter.template) ? { template: options.template ?? frontmatter.template } : {}),
     // A regional tag such as `zh-CN` is reduced to its language: Typst takes ISO 639 codes only.
     language: (frontmatter.language ?? "zh").split("-")[0].trim(),
     children,

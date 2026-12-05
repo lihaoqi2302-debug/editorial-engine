@@ -30,6 +30,11 @@
         "idPrefix": "image-",
         "page": 2
       }
+    },
+    {
+      "id": "knowledge-book",
+      "mode": "a4",
+      "path": "../../examples/knowledge-book.md"
     }
   ]
 }

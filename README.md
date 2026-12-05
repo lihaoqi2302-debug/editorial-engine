@@ -20,6 +20,17 @@ npm run critic -- --ast dist/my-report.pdf.ast.json --pdf dist/my-report.pdf --a
 
 普通渲染的输出留在项目目录内。图片路径相对于输入文件目录，也可以用 `--asset-root` 指定配图目录。
 
+## 文书模板
+
+知识读物模板从普通 Markdown 的标题、段落、清单、配图和表格自动编排整章。章首与正文共页。导语、行动步骤和图表使用各自版式。相邻且简短的「产出」「完成标准」自动使用双栏，篇幅较长时沿用连续正文。两种排法都保留段落顺序。
+
+```sh
+npm run --silent render -- --list-templates
+npm run render -- --input examples/knowledge-book.md --template knowledge-book --output dist/knowledge-book.pdf
+```
+
+在 Markdown front matter 中写 `template: knowledge-book` 也可启用。修订项目导入使用相同的 `--template` 参数，改稿和恢复时继续沿用。主题仍可从 `paper`、`swiss`、`dark` 选择。渲染结果的 `templatePlan` 列出各版式及对应源节点，便于核对自动编排。MCP 可调用 `list_editorial_templates`，渲染或导入时传入 `template`。
+
 ## 校改与签发
 
 修订项目导入时留存完整 Markdown、配图和来源行号。草稿修改编辑 AST 中的节点，原稿副本及历史 PDF 可随时查阅。使用还没导入过的项目 ID。以下命令的 stdout 是 JSON。

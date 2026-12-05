@@ -9,6 +9,7 @@ import {
   type MarginaliaBlock,
 } from "@editorial/semantic-schema";
 import { assertRenderableText } from "./markdown.ts";
+import { planKnowledgeBook } from "./templates.ts";
 
 export interface TypstRenderOptions {
   tokensPath: string;
@@ -18,6 +19,7 @@ export interface TypstRenderOptions {
   deckLayout?: DeckLayout;
   deckSlides?: number[];
   reportNodeId?: string;
+  bookArtwork?: boolean;
 };
 
 /**
@@ -76,12 +78,13 @@ function renderRuns(runs: InlineRun[], options: TypstRenderOptions): string {
         case "link":
           return `#link(${typstString(run.href)})[#${typstText(run.text)}]`;
         case "image": {
-          const alt = run.href !== undefined && run.alt ? `, alt: ${typstString(run.alt)}` : "";
-          const image = `#image(${typstString(options.resolveImage(run.src))}, width: ${typstLength(run.width ?? "80%")}${alt})`;
+          const alt = (options.bookArtwork || run.href !== undefined) && run.alt ? `, alt: ${typstString(run.alt)}` : "";
+          const image = options.bookArtwork ? "knowledge-book-artwork" : "image";
+          const drawing = `#${image}(${typstString(options.resolveImage(run.src))}, width: ${typstLength(run.width ?? "80%")}${alt})`;
           const mark = options.reportNodeId
             ? `#editorial-a4-marker(${typstString(options.reportNodeId)}, "image", details: (source: ${typstString(run.src)}))`
             : "";
-          return run.href === undefined ? `${mark}${image}` : `#link(${typstString(run.href)})[${mark}${image}]`;
+          return run.href === undefined ? `${mark}${drawing}` : `#link(${typstString(run.href)})[${mark}${drawing}]`;
         }
         default:
           return "";
@@ -171,7 +174,11 @@ function renderMarginaliaBlock(block: MarginaliaBlock, document: EditorialDocume
     case "table":
       return renderTable(block.headers, block.rows, undefined, document.theme, options.reportNodeId ? `${options.reportNodeId}-table-${index + 1}` : undefined);
     case "image": {
-      const figure = `image(${typstString(options.resolveImage(block.src))}, width: ${typstLength(block.width ?? "88%")})`;
+      const source = typstString(options.resolveImage(block.src));
+      const width = typstLength(block.width ?? "88%");
+      const figure = options.bookArtwork
+        ? `knowledge-book-artwork(${source}, width: ${width}, alt: ${typstString(block.alt)}), kind: image`
+        : `image(${source}, width: ${width})`;
       const mark = options.reportNodeId
         ? `#editorial-a4-marker(${typstString(options.reportNodeId)}, "image", details: (source: ${typstString(block.src)}))`
         : "";
@@ -186,7 +193,7 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
   if (document.mode === "deck" && isAdvancedLayoutNode(node)) {
     throw new Error(`Advanced layout node ${node.id} (${node.type}) is only supported in a4 documents`);
   }
-  if (document.mode === "a4") options = { ...options, reportNodeId: node.id };
+  if (document.mode === "a4") options = { ...options, reportNodeId: node.id, bookArtwork: document.template === "knowledge-book" };
   const theme = typstString(document.theme);
   const themeDict = `editorial-themes.at(${theme})`;
   switch (node.type) {
@@ -206,7 +213,11 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
     case "table":
       return renderTable(node.headers, node.rows, node.widths, document.theme, document.mode === "a4" ? node.id : undefined);
     case "image": {
-      const figure = `image(${typstString(options.resolveImage(node.src))}, width: ${typstLength(node.width ?? "88%")})`;
+      const source = typstString(options.resolveImage(node.src));
+      const width = typstLength(node.width ?? "88%");
+      const figure = document.template === "knowledge-book"
+        ? `knowledge-book-artwork(${source}, width: ${width}, alt: ${typstString(node.alt)}), kind: image`
+        : `image(${source}, width: ${width})`;
       const label = document.mode === "a4" ? ` #label(${typstString(`editorial-a4-image:${node.id}`)})` : "";
       return node.caption
         ? `#figure(${figure}, caption: ${typstText(node.caption)})${label}`
@@ -231,9 +242,12 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
           ? `#figure(${drawing}, caption: ${typstText(node.caption)})`
           : `#figure(${drawing})`;
       }
-      const figure = node.kind === "flow"
-        ? `image(${typstString(options.resolveDiagram(node))}, width: 100%)`
-        : `image(${typstString(options.resolveDiagram(node))}, width: 100%, height: 120mm, fit: "contain")`;
+      const source = typstString(options.resolveDiagram(node));
+      const figure = document.template === "knowledge-book"
+        ? `knowledge-book-artwork(${source}, width: 100%), kind: image`
+        : node.kind === "flow"
+          ? `image(${source}, width: 100%)`
+          : `image(${source}, width: 100%, height: 120mm, fit: "contain")`;
       return node.caption
         ? `#figure(${figure}, caption: ${typstText(node.caption)})`
         : `#figure(${figure})`;
@@ -398,6 +412,42 @@ function renderReport(document: EditorialDocument, options: TypstRenderOptions):
   return `${renderCover(document)}\n\n#pagebreak()\n\n${body}`;
 }
 
+function bookTitle(title: string): { marker?: string; title: string; description?: string } {
+  const marked = /^([【［][^】］]{1,20}[】］])\s*(.+)$/u.exec(title);
+  const remainder = marked?.[2] ?? title;
+  const divided = /^(.{2,22}?(?:：|:(?=\s)))\s*(.+)$/u.exec(remainder);
+  return { marker: marked?.[1], title: divided?.[1] ?? remainder, description: divided?.[2] };
+}
+
+function renderKnowledgeBook(document: EditorialDocument, options: TypstRenderOptions): string {
+  const theme = typstString(document.theme);
+  const { marker, title, description } = bookTitle(document.title);
+  const optional = (value: string | undefined) => value === undefined ? "none" : typstString(value);
+  const chapter = `#knowledge-book-chapter(${typstString(joinWordsForDisplay(title))}, marker: ${optional(marker)}, description: ${optional(description && joinWordsForDisplay(description))}, subtitle: ${optional(document.subtitle)}, author: ${optional(document.author)}, theme: ${theme})`;
+  const flow = planKnowledgeBook(document).map(({ role, nodes }) => {
+    const rendered = nodes.map((node) => renderNode(node, document, options));
+    if (role === "paired-outcomes") {
+      return `#knowledge-book-outcomes([
+${rendered.slice(0, 2).join("\n\n")}
+], [
+${rendered.slice(2).join("\n\n")}
+], theme: ${theme})`;
+    }
+    if (role === "chapter-lead") return `#knowledge-book-lead([
+${rendered[0]}
+], theme: ${theme})`;
+    if (role === "actions") return `#knowledge-book-actions([
+${rendered[0]}
+], theme: ${theme})`;
+    return isAdvancedLayoutNode(nodes[0]) ? `#pagebreak(weak: true)
+
+${rendered[0]}
+
+#pagebreak(weak: true)` : rendered[0];
+  });
+  return [chapter, ...flow].join("\n\n");
+}
+
 export interface DeckSlide {
   title: string;
   titleNode?: EditorialNode;
@@ -522,6 +572,15 @@ function typstPreamble(document: EditorialDocument, options: TypstRenderOptions)
 }
 
 export function generateTypst(document: EditorialDocument, options: TypstRenderOptions): string {
+  if (document.template === "knowledge-book") {
+    const title = Array.from(document.title);
+    const running = title.length > 32 ? title.slice(0, 32).join("") + "…" : document.title;
+    return `${typstPreamble(document, options)}
+#apply-knowledge-book(theme: ${typstString(document.theme)}, language: ${typstString(document.language)}, running-title: ${typstString(running)})[
+${renderKnowledgeBook(document, options)}
+]
+`;
+  }
   const preamble = `${typstPreamble(document, options)}\n#apply-editorial-base(theme: ${typstString(document.theme)}, mode: ${typstString(document.mode)}, language: ${typstString(document.language)})[\n`;
   const body = document.mode === "deck" ? renderDeck(document, options) : renderReport(document, options);
   return `${preamble}${body}\n]\n`;

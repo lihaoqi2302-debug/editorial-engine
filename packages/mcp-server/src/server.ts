@@ -8,6 +8,7 @@ import { applyVlmReview, criticDocument, runVlmCritic, type VlmReport } from "@e
 import { DocumentStore, patchDocumentNode, type JsonPatchOperation } from "@editorial/hot-patch";
 import {
   assertWithinWorkspace,
+  editorialTemplates,
   checkedWorkspacePath,
   findDeckSlideNumber,
   findProjectRoot,
@@ -18,7 +19,7 @@ import {
   withDocumentQueue,
 } from "@editorial/layout-engine";
 
-import { patchOperationSchema, registerRevisionTools } from "./revision-tools.ts";
+import { patchOperationSchema, registerRevisionTools, templateSchema } from "./revision-tools.ts";
 
 /**
  * Resolves a tool argument against the workspace with real-path semantics: a junction or symlink
@@ -50,14 +51,15 @@ export function createEditorialMcpServer(root = findProjectRoot(process.env.EDIT
         markdown: z.string().describe("Markdown 正文，可包含 front matter 与 diagram 代码块"),
         mode: z.enum(["a4", "deck"]).optional(),
         theme: z.enum(["paper", "swiss", "dark"]).optional(),
+        template: templateSchema,
         enable_vlm: z.boolean().optional().describe("启用可选 VLM 视觉复核；需要配置 EDITORIAL_VLM_* 环境变量"),
         doc_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).optional(),
         asset_root: z.string().optional(),
         output: z.string().optional(),
       },
     },
-    async ({ markdown, mode, theme, enable_vlm, doc_id, asset_root, output }) => {
-      const document = parseMarkdown(markdown, { id: doc_id, mode, theme });
+    async ({ markdown, mode, theme, template, enable_vlm, doc_id, asset_root, output }) => {
+      const document = parseMarkdown(markdown, { id: doc_id, mode, theme, template });
       return await withDocumentQueue(workspaceReal, document.id, async () => {
       const assetRoot = asset_root ? safePath(workspaceReal, asset_root, "asset_root") : workspaceReal;
       const pdfPath = safePath(workspaceReal, output ?? `dist/${document.id}.pdf`, "output");
@@ -173,6 +175,10 @@ export function createEditorialMcpServer(root = findProjectRoot(process.env.EDIT
     },
   );
 
+  server.registerTool("list_editorial_templates", {
+    description: "列出可用于整份文书的模板、兼容介质与版本。",
+    inputSchema: {},
+  }, () => textResult(editorialTemplates));
   registerRevisionTools(server, workspaceReal);
   return server;
 }

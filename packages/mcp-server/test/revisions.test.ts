@@ -31,13 +31,19 @@ test("the MCP revision tools share the persisted draft and publication state", a
     assert.ok(items[0]?.text);
     return JSON.parse(items[0].text);
   };
-  const first = await call("import_editorial_project", { markdown: "## 第一页\n\n只修改时长 25。\n\n## 次页\n\n其余不动。", mode: "deck" });
+  const listing = await client.callTool({ name: "list_editorial_templates" });
+  const listingText = (listing.content as Array<{ text?: string }>)[0]?.text;
+  assert.ok(listingText && JSON.parse(listingText).some((item: { id: string }) => item.id === "knowledge-book"));
+  const first = await call("import_editorial_project", { markdown: "## 第一页\n\n只修改时长 25。\n\n## 次页\n\n其余不动。", mode: "a4", template: "knowledge-book" });
+  assert.equal(first.template, "knowledge-book");
+  assert.equal(first.pageCount, 1);
   const node = first.nodes.find((candidate: { text: string }) => candidate.text === "只修改时长 25。");
   const next = await call("patch_editorial_revision", {
     base_rev: first.revision, node_id: node.id,
     patch_json: [{ op: "replace", path: "/runs/0/text", value: "只修改时长 30。" }],
   });
   assert.deepEqual(next.pages.changed, [1]);
+  assert.equal(next.templatePlan?.template, "knowledge-book");
   assert.ok(existsSync(next.proofPath));
   assert.equal((await call("status_editorial_project")).published, null);
   await call("publish_editorial_revision", { revision: next.revision });

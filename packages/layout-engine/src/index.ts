@@ -27,3 +27,4 @@ export type { DeckMeasurementReport, DeckSlideMeasurement } from "./measure.ts";
 
 export { needsReportLayout, reportLayoutPath, reportLayoutSchema, reportLayoutTargets, type ReportLayout } from "./report-layout.ts";
 export { compareManifests, createManifest } from "./pixel-check.ts";
+export { editorialTemplates, describeTemplate, type TemplatePlan } from "./templates.ts";

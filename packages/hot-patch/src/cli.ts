@@ -3,11 +3,11 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { findProjectRoot } from "@editorial/layout-engine";
-import { editorialModeSchema, editorialThemeSchema } from "@editorial/semantic-schema";
+import { editorialModeSchema, editorialThemeSchema, editorialTemplateSchema } from "@editorial/semantic-schema";
 import { RevisionService } from "./revisions.ts";
 
 const usage = `Editorial Engine revision workflow
-  npm run --silent editorial -- import  --id ID --input manuscript.md [--mode a4|deck] [--theme paper|swiss|dark]
+  npm run --silent editorial -- import  --id ID --input manuscript.md [--mode a4|deck] [--theme paper|swiss|dark] [--template knowledge-book]
   npm run --silent editorial -- status  --id ID
   npm run --silent editorial -- show    --id ID [--revision REV]
   npm run --silent editorial -- patch   --id ID --base REV --node NODE --patch edits.json [--request ID]
@@ -30,7 +30,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   const { values } = parseArgs({
     args,
     options: {
-      id: { type: "string" }, input: { type: "string" }, mode: { type: "string" }, theme: { type: "string" },
+      id: { type: "string" }, input: { type: "string" }, mode: { type: "string" }, theme: { type: "string" }, template: { type: "string" },
       "asset-root": { type: "string" }, revision: { type: "string" }, base: { type: "string" },
       node: { type: "string" }, patch: { type: "string" }, to: { type: "string" }, request: { type: "string" },
     },
@@ -50,6 +50,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
         id, markdown: readUtf8(input),
         mode: editorialModeSchema.optional().parse(values.mode),
         theme: editorialThemeSchema.optional().parse(values.theme),
+        template: editorialTemplateSchema.optional().parse(values.template),
         assetRoot: values["asset-root"] ? resolve(values["asset-root"]) : dirname(input),
       });
       break;

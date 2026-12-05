@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const editorialModeSchema = z.enum(["a4", "deck"]);
 export const editorialThemeSchema = z.enum(["paper", "swiss", "dark"]);
+export const editorialTemplateSchema = z.enum(["knowledge-book"]);
 
 const typstLengthSchema = z.string().regex(/^\d+(?:\.\d+)?(?:%|mm|cm|pt)$/, "Length must use %, mm, cm or pt");
 const advancedFitSchema = z.enum(["cover", "contain", "stretch"]);
@@ -234,12 +235,16 @@ export const editorialDocumentSchema = z.object({
   author: z.string().optional(),
   mode: editorialModeSchema,
   theme: editorialThemeSchema,
+  template: editorialTemplateSchema.optional(),
   // An ISO 639 code, the only form Typst's `text.lang` accepts; it reaches the typesetter.
   language: z.string().regex(/^[A-Za-z]{2,3}$/, "Language must be a two- or three-letter ISO 639 code such as zh or en").default("zh"),
   children: z.array(editorialNodeSchema),
+}).refine((document) => document.template === undefined || document.mode === "a4", {
+  path: ["template"], message: "Template knowledge-book requires A4 mode",
 });
 
 export type EditorialMode = z.infer<typeof editorialModeSchema>;
+export type EditorialTemplate = z.infer<typeof editorialTemplateSchema>;
 export type EditorialTheme = z.infer<typeof editorialThemeSchema>;
 export type InlineRun = z.infer<typeof inlineRunSchema>;
 export type ListItem = Extract<EditorialNode, { type: "list" }>["items"][number];

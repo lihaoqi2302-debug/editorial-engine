@@ -26,10 +26,13 @@ test("the public revision CLI imports a manuscript, edits its draft, and publish
     return result.stdout;
   };
   assert.match(run("--help"), /publish/);
-  const original = JSON.parse(run("import", "--id", id, "--input", input));
+  const original = JSON.parse(run("import", "--id", id, "--input", input, "--template", "knowledge-book"));
+  assert.equal(original.template, "knowledge-book");
+  assert.equal(original.pageCount, 1);
   assert.ok(existsSync(original.pdfPath));
   const node = original.nodes.find((candidate: { text: string }) => candidate.text === "原数 25。");
   const edit = JSON.parse(run("patch", "--id", id, "--base", original.revision, "--node", node.id, "--patch", patch));
+  assert.equal(edit.templatePlan?.template, "knowledge-book");
   const result = JSON.parse(run("publish", "--id", id, "--revision", edit.revision));
   assert.equal(result.published, edit.revision);
   assert.equal(readFileSync(result.sourcePath, "utf8"), "## 校对\n\n原数 25。");

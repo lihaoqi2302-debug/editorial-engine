@@ -11,6 +11,7 @@ import {
   type EditorialDocument,
   type EditorialNode,
 } from "@editorial/semantic-schema";
+import { describeTemplate, type TemplatePlan } from "./templates.ts";
 import { parseMarkdown, type MarkdownParseOptions } from "./markdown.ts";
 import { publishOutputChanges, type OutputChange } from "./publication.ts";
 import { needsReportLayout, reportLayoutPath, reportLayoutQuery, reportLayoutSchema } from "./report-layout.ts";
@@ -61,6 +62,7 @@ export interface RenderResult {
   theme: EditorialDocument["theme"];
   /** Final document after automatic reflow; the written AST, critic and MCP store must all use this. */
   renderedDocument: EditorialDocument;
+  templatePlan?: TemplatePlan;
   pdfPath: string;
   astPath: string;
   typstPath: string;
@@ -1134,6 +1136,7 @@ function assemblePass(
     mode: document.mode,
     theme: document.theme,
     renderedDocument: document,
+    ...(document.template ? { templatePlan: describeTemplate(document) } : {}),
     pdfPath,
     astPath: prepared.astPath,
     typstPath: prepared.typstPath,

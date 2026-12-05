@@ -4,12 +4,12 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path
 import { isDeepStrictEqual } from "node:util";
 import { collectDocumentImages, criticDocument, type CriticReport } from "@editorial/critic";
 import {
-  assertWithinWorkspace, compareManifests, createManifest, parseMarkdownWithSources, realPathOfNearestExisting,
+  assertWithinWorkspace, compareManifests, createManifest, describeTemplate, parseMarkdownWithSources, realPathOfNearestExisting,
   renderDocumentAsync, type SourceLines,
 } from "@editorial/layout-engine";
 import {
   editorialDocumentIdSchema, editorialDocumentSchema, listItemBlocks, nodeText,
-  type EditorialDocument, type EditorialMode, type EditorialNode, type EditorialTheme,
+  type EditorialDocument, type EditorialMode, type EditorialNode, type EditorialTheme, type EditorialTemplate,
 } from "@editorial/semantic-schema";
 import { z } from "zod";
 import { renderProof } from "./proof.ts";
@@ -59,6 +59,7 @@ interface ImportInput {
   markdown: string;
   mode?: EditorialMode;
   theme?: EditorialTheme;
+  template?: EditorialTemplate;
   assetRoot?: string;
 }
 
@@ -282,6 +283,7 @@ export class RevisionService {
       ...revision,
       id: state.id,
       mode: document.mode,
+      ...(document.template ? { template: document.template, templatePlan: describeTemplate(document) } : {}),
       published: state.published,
       sourcePath: this.check(resolve(archive, "source.md")),
       pdfPath: this.check(resolve(folder, "document.pdf")),

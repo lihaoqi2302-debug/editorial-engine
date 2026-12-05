@@ -1,4 +1,5 @@
 #import "../tokens/tokens.typ": *
+#import "knowledge-book.typ": *
 
 #let editorial-cover(title, subtitle: none, author: none, theme: "paper") = {
   let t = editorial-themes.at(theme)
