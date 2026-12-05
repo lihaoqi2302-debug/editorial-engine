@@ -134,7 +134,9 @@ export function createEditorialMcpServer(root = findProjectRoot(process.env.EDIT
       try {
         patched = patchDocumentNode(document, node_id, patch_json as JsonPatchOperation[]);
       } catch (error) {
-        const fragments = store.loadReflowMap(doc_id)?.[node_id];
+        // Own members only: a node id such as `constructor` must not read something inherited.
+        const reflowMap = store.loadReflowMap(doc_id);
+        const fragments = reflowMap && Object.hasOwn(reflowMap, node_id) ? reflowMap[node_id] : undefined;
         if (fragments?.length) {
           throw new Error(`节点 ${node_id} 已因自动拆页拆分为多个片段，请针对以下片段 ID 之一执行 Patch：${fragments.join("、")}`);
         }

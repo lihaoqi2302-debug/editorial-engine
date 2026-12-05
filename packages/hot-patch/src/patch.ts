@@ -20,33 +20,55 @@ export interface HotPatchResult {
   durationMs: number;
 }
 
+/**
+ * `__proto__`, `constructor` and `prototype` are never data. Following them would hand the
+ * patch the global prototypes (`add /__proto__/x` writes to every object in the process).
+ */
+const FORBIDDEN_SEGMENT = new Set(["__proto__", "constructor", "prototype"]);
+/** RFC 6901 array indices are non-negative integers in canonical form. */
+const ARRAY_INDEX = /^(0|[1-9]\d*)$/;
+
 function parsePath(path: string): string[] {
   if (path === "") return [];
   if (!path.startsWith("/")) throw new Error(`JSON Patch path must start with '/': ${path}`);
   return path
     .slice(1)
     .split("/")
-    .map((part) => part.replaceAll("~1", "/").replaceAll("~0", "~"));
+    .map((part) => part.replaceAll("~1", "/").replaceAll("~0", "~"))
+    .map((part) => {
+      if (FORBIDDEN_SEGMENT.has(part)) throw new Error(`JSON Patch path must not address "${part}": ${path}`);
+      return part;
+    });
 }
 
 function isContainer(value: unknown): value is Record<string, unknown> | unknown[] {
   return value !== null && typeof value === "object";
 }
 
+/** Own members only: inherited ones belong to the prototypes, not to the patched document. */
+function hasMember(container: Record<string, unknown>, key: string): boolean {
+  return Object.hasOwn(container, key);
+}
+
+function arrayIndex(key: string, path: string, exclusiveEnd: number): number {
+  const index = ARRAY_INDEX.test(key) ? Number(key) : Number.NaN;
+  if (!Number.isInteger(index) || index < 0 || index >= exclusiveEnd) throw new Error(`Array index out of bounds: ${path}`);
+  return index;
+}
+
+function childOf(current: unknown, part: string, path: string): unknown {
+  if (Array.isArray(current)) return current[arrayIndex(part, path, current.length)];
+  if (isContainer(current)) {
+    const record = current as Record<string, unknown>;
+    if (!hasMember(record, part)) throw new Error(`Path does not exist: ${path}`);
+    return record[part];
+  }
+  throw new Error(`Cannot traverse scalar at path: ${path}`);
+}
+
 function getAtPath(root: unknown, path: string): unknown {
   let current = root;
-  for (const part of parsePath(path)) {
-    if (Array.isArray(current)) {
-      const index = Number(part);
-      if (!Number.isInteger(index) || index < 0 || index >= current.length) throw new Error(`Array index out of bounds: ${path}`);
-      current = current[index];
-    } else if (isContainer(current)) {
-      if (!(part in current)) throw new Error(`Path does not exist: ${path}`);
-      current = (current as Record<string, unknown>)[part];
-    } else {
-      throw new Error(`Cannot traverse scalar at path: ${path}`);
-    }
-  }
+  for (const part of parsePath(path)) current = childOf(current, part, path);
   return current;
 }
 
@@ -55,18 +77,7 @@ function parentAtPath(root: unknown, path: string): { parent: Record<string, unk
   if (parts.length === 0) throw new Error("Root patch must use replace, remove, add or test");
   const key = parts.pop()!;
   let parent = root;
-  for (const part of parts) {
-    if (Array.isArray(parent)) {
-      const index = Number(part);
-      if (!Number.isInteger(index) || index < 0 || index >= parent.length) throw new Error(`Array index out of bounds: ${path}`);
-      parent = parent[index];
-    } else if (isContainer(parent)) {
-      if (!(part in parent)) throw new Error(`Path does not exist: ${path}`);
-      parent = (parent as Record<string, unknown>)[part];
-    } else {
-      throw new Error(`Cannot traverse scalar at path: ${path}`);
-    }
-  }
+  for (const part of parts) parent = childOf(parent, part, path);
   if (!isContainer(parent)) throw new Error(`Patch parent is not a container: ${path}`);
   return { parent, key };
 }
@@ -79,9 +90,7 @@ function addAtPath(root: unknown, path: string, value: unknown): unknown {
       parent.push(value);
       return root;
     }
-    const index = Number(key);
-    if (!Number.isInteger(index) || index < 0 || index > parent.length) throw new Error(`Array index out of bounds: ${path}`);
-    parent.splice(index, 0, value);
+    parent.splice(arrayIndex(key, path, parent.length + 1), 0, value);
   } else {
     parent[key] = value;
   }
@@ -91,12 +100,8 @@ function addAtPath(root: unknown, path: string, value: unknown): unknown {
 function removeAtPath(root: unknown, path: string): { root: unknown; removed: unknown } {
   if (path === "") return { root: undefined, removed: root };
   const { parent, key } = parentAtPath(root, path);
-  if (Array.isArray(parent)) {
-    const index = Number(key);
-    if (!Number.isInteger(index) || index < 0 || index >= parent.length) throw new Error(`Array index out of bounds: ${path}`);
-    return { root, removed: parent.splice(index, 1)[0] };
-  }
-  if (!(key in parent)) throw new Error(`Path does not exist: ${path}`);
+  if (Array.isArray(parent)) return { root, removed: parent.splice(arrayIndex(key, path, parent.length), 1)[0] };
+  if (!hasMember(parent, key)) throw new Error(`Path does not exist: ${path}`);
   const removed = parent[key];
   delete parent[key];
   return { root, removed };
@@ -106,11 +111,9 @@ function replaceAtPath(root: unknown, path: string, value: unknown): unknown {
   if (path === "") return value;
   const { parent, key } = parentAtPath(root, path);
   if (Array.isArray(parent)) {
-    const index = Number(key);
-    if (!Number.isInteger(index) || index < 0 || index >= parent.length) throw new Error(`Array index out of bounds: ${path}`);
-    parent[index] = value;
+    parent[arrayIndex(key, path, parent.length)] = value;
   } else {
-    if (!(key in parent)) throw new Error(`Path does not exist: ${path}`);
+    if (!hasMember(parent, key)) throw new Error(`Path does not exist: ${path}`);
     parent[key] = value;
   }
   return root;
