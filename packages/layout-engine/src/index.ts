@@ -1,4 +1,4 @@
-export { parseMarkdown } from "./markdown.ts";
+export { assertRenderableText, parseMarkdown } from "./markdown.ts";
 export type { MarkdownParseOptions } from "./markdown.ts";
 export { findDeckSlideNumber, generateDeckMeasurementTypst, generateTypst, groupDeckSlides, planDeckLayouts, splitDeckSlides } from "./typst.ts";
 export type { DeckLayout, DeckSlide, DeckSlideGroup, TypstRenderOptions } from "./typst.ts";

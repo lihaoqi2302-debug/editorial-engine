@@ -9,6 +9,7 @@ import {
   type EditorialNode,
   type EditorialTheme,
   type InlineRun,
+  type ListItem,
   type MarginaliaBlock,
 } from "@editorial/semantic-schema";
 
@@ -52,10 +53,15 @@ function parseMarginaliaAttributes(source: string): MarginaliaAttributes {
 function marginaliaBlockRule(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
   if (state.sCount[startLine] - state.blkIndent >= 4) return false;
   const start = state.bMarks[startLine] + state.tShift[startLine];
-  const marker = /^:::+\s*marginalia(?:\s+(.*?))?\s*$/.exec(state.src.slice(start, state.eMarks[startLine]));
+  const line = state.src.slice(start, state.eMarks[startLine]);
+  const marker = /^:::+\s*marginalia(?=\s|$)/.exec(line);
   if (!marker) return false;
   if (silent) return true;
-  parseMarginaliaAttributes(marker[1] ?? "");
+  // Everything after the marker is the attribute string. It must not be matched with a lazy
+  // `.*?` followed by `\s*$`: that rescans the trailing whitespace once per character, so a
+  // single long line takes quadratic time and blocks the event loop.
+  const attributes = line.slice(marker[0].length).trim();
+  parseMarginaliaAttributes(attributes);
 
   let nextLine = startLine + 1;
   while (nextLine < endLine) {
@@ -71,8 +77,8 @@ function marginaliaBlockRule(state: StateBlock, startLine: number, endLine: numb
 
   const open = state.push("marginalia_open", "div", 1);
   open.map = [startLine, nextLine + 1];
-  const attributes = state.push("marginalia_attributes", "", 0);
-  attributes.content = marker[1] ?? "";
+  const attributesToken = state.push("marginalia_attributes", "", 0);
+  attributesToken.content = attributes;
   const previousParent = state.parentType;
   const previousMax = state.lineMax;
   state.parentType = "paragraph";
@@ -85,19 +91,90 @@ function marginaliaBlockRule(state: StateBlock, startLine: number, endLine: numb
   return true;
 }
 
+const FRONTMATTER_ENTRY = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/;
+
 function splitFrontmatter(markdown: string): { frontmatter: Frontmatter; body: string } {
-  const normalized = markdown.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
-  if (!normalized.startsWith("---\n")) return { frontmatter: {}, body: normalized };
-  const end = normalized.indexOf("\n---", 4);
-  if (end === -1) return { frontmatter: {}, body: normalized };
-  const raw = normalized.slice(4, end);
+  const normalized = markdown.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const plain: { frontmatter: Frontmatter; body: string } = { frontmatter: {}, body: normalized };
+  if (!/^---[ \t]*\n/.test(normalized)) return plain;
+  const lines = normalized.split("\n");
+  const closing = lines.findIndex((line, index) => index > 0 && /^(-{3,}|\.{3})[ \t]*$/.test(line));
+  if (closing === -1) return plain;
+  const raw = lines.slice(1, closing);
+  // A document that merely opens with a rule (`---` over prose) is not front matter. Reading it
+  // as one would silently discard everything up to the next rule.
+  const first = raw.find((line) => line.trim() !== "");
+  if (first === undefined || !FRONTMATTER_ENTRY.test(first)) return plain;
   const frontmatter: Frontmatter = {};
-  for (const line of raw.split("\n")) {
-    const match = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(line);
+  for (const line of raw) {
+    const match = FRONTMATTER_ENTRY.exec(line);
     if (!match) continue;
-    frontmatter[match[1]] = match[2].trim().replace(/^['"]|['"]$/g, "");
+    const value = match[2].trim().replace(/^['"]|['"]$/g, "");
+    // An empty `title:` is a placeholder, not a title: fall through to the next source.
+    if (value) frontmatter[match[1]] = value;
   }
-  return { frontmatter, body: normalized.slice(end + 4).replace(/^\n/, "") };
+  return { frontmatter, body: lines.slice(closing + 1).join("\n").replace(/^\n/, "") };
+}
+
+/**
+ * Control characters cannot be rendered: Typst has no escape for them and would print the JSON
+ * escape (`\f`, `\u0007`) as visible text. Fail with the position instead.
+ */
+const CONTROL_CHARACTER = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/;
+
+export function assertRenderableText(text: string): void {
+  const match = CONTROL_CHARACTER.exec(text);
+  if (!match) return;
+  const line = text.slice(0, match.index).split("\n").length;
+  const code = `U+${match[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`;
+  throw new Error(`Text contains a control character (${code}) that cannot be rendered, at line ${line}; remove it`);
+}
+
+/**
+ * East Asian wide and fullwidth characters (JavaScript regexps have no East_Asian_Width
+ * property, so this is spelled out): a soft line break between two of them is not a space.
+ */
+const WIDE_CHARACTER = /^(?:[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uA4CF\uA960-\uA97F\uAC00-\uD7FF\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]|\u{20000}-\u{3FFFD})$/u;
+/** Ambiguous-width punctuation that Chinese text sets full-width (ellipsis, dash, curly quotes). */
+const CJK_PUNCTUATION = /^[\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u00B7]$/u;
+const OPENING_MARKERS = new Set(["strong_open", "em_open", "link_open", "s_open"]);
+const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+const COMMENT_ONLY = /^<!--[\s\S]*?-->$/;
+const HTML_LINE_BREAK = /^<br\s*\/?>$/i;
+const PAGEBREAK_COMMENT = /^<!--\s*(?:pagebreak|page-break|page break|newpage|new page)\s*-->$/i;
+
+function leadingCharacter(value: string): string | undefined {
+  return Array.from(value.trimStart())[0];
+}
+
+function trailingCharacter(value: string): string | undefined {
+  return Array.from(value.trimEnd()).at(-1);
+}
+
+/** The character a soft line break is followed by, looking past inline opening markers. */
+function characterAfter(tokens: MdToken[], index: number): string | undefined {
+  let cursor = index + 1;
+  while (cursor < tokens.length && OPENING_MARKERS.has(tokens[cursor].type)) cursor += 1;
+  const next = tokens[cursor];
+  if (!next || next.type === "image" || !next.content) return undefined;
+  return leadingCharacter(next.content);
+}
+
+/**
+ * The character a soft line break follows: the end of the previous run that has text. markdown-it
+ * flushes an empty text token before the break, so empty runs are looked past.
+ */
+function characterBefore(runs: InlineRun[]): string | undefined {
+  const previous = runs.findLast((run) => run.type !== "text" || run.text !== "");
+  if (!previous || previous.type === "image" || !previous.text) return undefined;
+  return trailingCharacter(previous.text);
+}
+
+function rawHtmlError(html: string, line: number | undefined): Error {
+  const where = line === undefined ? "" : ` (line ${line})`;
+  return new Error(
+    `Raw HTML is not supported${where}: ${JSON.stringify(html.slice(0, 40))}. Use Markdown syntax, or put markup in a code span or a fenced block.`,
+  );
 }
 
 function appendRun(runs: InlineRun[], run: InlineRun): void {
@@ -121,7 +198,7 @@ function findClosingIndex(tokens: MdToken[], start: number, closeType: string): 
   return -1;
 }
 
-function inlineRuns(tokens: MdToken[] | null): InlineRun[] {
+function inlineRuns(tokens: MdToken[] | null, line?: number): InlineRun[] {
   if (!tokens?.length) return [];
   const runs: InlineRun[] = [];
   for (let index = 0; index < tokens.length; index += 1) {
@@ -133,9 +210,17 @@ function inlineRuns(tokens: MdToken[] | null): InlineRun[] {
       case "code_inline":
         appendRun(runs, { type: "code", text: token.content });
         break;
-      case "softbreak":
+      case "softbreak": {
+        // A soft break is a space, except between two wide (CJK) characters, where the source
+        // line break is only hard wrapping and a space would show in the output.
+        const before = characterBefore(runs);
+        const after = characterAfter(tokens, index);
+        const closesCjk = (character: string | undefined) => character !== undefined
+          && (WIDE_CHARACTER.test(character) || CJK_PUNCTUATION.test(character));
+        if (before && after && (WIDE_CHARACTER.test(before) || WIDE_CHARACTER.test(after)) && closesCjk(before) && closesCjk(after)) break;
         appendRun(runs, { type: "text", text: " " });
         break;
+      }
       case "hardbreak":
         appendRun(runs, { type: "text", text: "\n" });
         break;
@@ -154,7 +239,7 @@ function inlineRuns(tokens: MdToken[] | null): InlineRun[] {
           appendRun(runs, { type: "text", text: token.markup });
           break;
         }
-        const inner = inlineRuns(tokens.slice(index + 1, end));
+        const inner = inlineRuns(tokens.slice(index + 1, end), line);
         const text = textFromRuns(inner);
         appendRun(runs, { type: token.type === "strong_open" ? "strong" : "emphasis", text });
         index = end;
@@ -166,7 +251,7 @@ function inlineRuns(tokens: MdToken[] | null): InlineRun[] {
           appendRun(runs, { type: "text", text: token.content });
           break;
         }
-        const inner = inlineRuns(tokens.slice(index + 1, end));
+        const inner = inlineRuns(tokens.slice(index + 1, end), line);
         appendRun(runs, {
           type: "link",
           text: textFromRuns(inner),
@@ -175,6 +260,21 @@ function inlineRuns(tokens: MdToken[] | null): InlineRun[] {
         index = end;
         break;
       }
+      case "html_inline": {
+        const html = token.content.trim();
+        // A comment is not content, and `<br>` is the one tag with an exact Markdown meaning.
+        if (COMMENT_ONLY.test(html)) break;
+        if (HTML_LINE_BREAK.test(html)) {
+          appendRun(runs, { type: "text", text: "\n" });
+          break;
+        }
+        throw rawHtmlError(html, line);
+      }
+      case "s_open":
+      case "s_close":
+        // Strikethrough has no run type; keep its markers rather than silently dropping them.
+        appendRun(runs, { type: "text", text: token.markup || "~~" });
+        break;
       default:
         if (token.content) appendRun(runs, { type: "text", text: token.content });
         break;
@@ -232,107 +332,9 @@ function parseLayout(content: string, id: string): EditorialNode {
   return editorialNodeSchema.parse({ ...value, id });
 }
 
-interface ParsedListBlock {
-  ordered: boolean;
-  start?: number;
-  items: InlineRun[][];
-}
-
 interface ParsedTableBlock {
   headers: string[];
   rows: string[][];
-}
-
-interface ListRangeOptions {
-  /**
-   * Marginalia lists have no nesting level in the schema. Append sub-list text to the
-   * enclosing item instead of dropping it. Top-level lists keep their historical shape.
-   */
-  flattenNestedItems?: boolean;
-}
-
-function parseListRange(tokens: MdToken[], start: number, options: ListRangeOptions = {}): { block: ParsedListBlock; next: number } {
-  const ordered = tokens[start].type === "ordered_list_open";
-  const rawStart = ordered ? Number(tokens[start].attrGet("start") ?? 1) : 1;
-  const listStart = Number.isInteger(rawStart) && rawStart > 1 ? rawStart : undefined;
-  const items: InlineRun[][] = [];
-  let itemDepth = 0;
-  let current: MdToken[] | null = null;
-  let nestedRuns: InlineRun[] = [];
-  let index = start + 1;
-  for (; index < tokens.length; index += 1) {
-    const token = tokens[index];
-    if (token.type === "list_item_open") {
-      if (itemDepth === 0) {
-        current = [];
-        nestedRuns = [];
-      }
-      itemDepth += 1;
-      continue;
-    }
-    if (token.type === "list_item_close") {
-      itemDepth -= 1;
-      if (itemDepth === 0 && current) {
-        const runs = inlineRuns(current);
-        if (options.flattenNestedItems && nestedRuns.length) {
-          if (runs.length) runs.push({ type: "text", text: " " });
-          runs.push(...nestedRuns);
-        }
-        items.push(runs);
-        current = null;
-        nestedRuns = [];
-      }
-      continue;
-    }
-    if ((token.type === "bullet_list_close" || token.type === "ordered_list_close") && itemDepth === 0) break;
-    if (current && token.type === "inline") {
-      if (itemDepth === 1) {
-        current.push(...(token.children ?? []));
-      } else if (options.flattenNestedItems) {
-        const runs = inlineRuns(token.children ?? null);
-        if (runs.length) {
-          if (nestedRuns.length) nestedRuns.push({ type: "text", text: " " });
-          nestedRuns.push(...runs);
-        }
-      }
-    }
-  }
-  return {
-    block: { ordered, ...(listStart !== undefined ? { start: listStart } : {}), items },
-    next: index + 1,
-  };
-}
-
-function parseList(tokens: MdToken[], start: number, id: string): { node: EditorialNode; next: number } {
-  const { block, next } = parseListRange(tokens, start);
-  return { node: { id, type: "list", ...block }, next };
-}
-
-function parseBlockquote(tokens: MdToken[], start: number, id: string): { node: EditorialNode; next: number } {
-  const collected: MdToken[] = [];
-  let depth = 0;
-  let index = start + 1;
-  for (; index < tokens.length; index += 1) {
-    const token = tokens[index];
-    if (token.type === "blockquote_open") depth += 1;
-    if (token.type === "blockquote_close") {
-      if (depth === 0) break;
-      depth -= 1;
-    }
-    if (token.type === "inline") collected.push(...(token.children ?? []));
-  }
-  const runs = inlineRuns(collected);
-  const text = textFromRuns(runs);
-  const attributionMatch = /^(.*)\n(?:—|--|By\s)\s*(.+)$/.exec(text);
-  return {
-    node: {
-      id,
-      type: "quote",
-      runs: attributionMatch ? [{ type: "text", text: attributionMatch[1] }] : runs,
-      attribution: attributionMatch?.[2],
-    },
-    next: index + 1,
-  };
 }
 
 function parseTableRange(tokens: MdToken[], start: number): { block: ParsedTableBlock; next: number } {
@@ -358,11 +360,6 @@ function parseTableRange(tokens: MdToken[], start: number): { block: ParsedTable
   return { block: { headers, rows }, next: index + 1 };
 }
 
-function parseTable(tokens: MdToken[], start: number, id: string): { node: EditorialNode; next: number } {
-  const { block, next } = parseTableRange(tokens, start);
-  return { node: { id, type: "table", ...block }, next };
-}
-
 function marginaliaImageBlock(inlineTokens: MdToken[]): MarginaliaBlock | null {
   if (inlineTokens.length !== 1 || inlineTokens[0].type !== "image") return null;
   const image = inlineTokens[0];
@@ -377,6 +374,59 @@ function marginaliaImageBlock(inlineTokens: MdToken[]): MarginaliaBlock | null {
   };
 }
 
+/** Marginalia lists have no nesting level in the schema: sub-list text is appended to its item. */
+function parseFlatList(tokens: MdToken[], start: number): { block: { ordered: boolean; start?: number; items: InlineRun[][] }; next: number } {
+  const ordered = tokens[start].type === "ordered_list_open";
+  const rawStart = ordered ? Number(tokens[start].attrGet("start") ?? 1) : 1;
+  const listStart = Number.isInteger(rawStart) && rawStart > 1 ? rawStart : undefined;
+  const items: InlineRun[][] = [];
+  let itemDepth = 0;
+  let current: MdToken[] | null = null;
+  let nestedRuns: InlineRun[] = [];
+  let index = start + 1;
+  for (; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token.type === "list_item_open") {
+      if (itemDepth === 0) {
+        current = [];
+        nestedRuns = [];
+      }
+      itemDepth += 1;
+      continue;
+    }
+    if (token.type === "list_item_close") {
+      itemDepth -= 1;
+      if (itemDepth === 0 && current) {
+        const runs = inlineRuns(current);
+        if (nestedRuns.length) {
+          if (runs.length) runs.push({ type: "text", text: " " });
+          runs.push(...nestedRuns);
+        }
+        items.push(runs);
+        current = null;
+        nestedRuns = [];
+      }
+      continue;
+    }
+    if ((token.type === "bullet_list_close" || token.type === "ordered_list_close") && itemDepth === 0) break;
+    if (current && token.type === "inline") {
+      if (itemDepth === 1) {
+        current.push(...(token.children ?? []));
+      } else {
+        const runs = inlineRuns(token.children ?? null);
+        if (runs.length) {
+          if (nestedRuns.length) nestedRuns.push({ type: "text", text: " " });
+          nestedRuns.push(...runs);
+        }
+      }
+    }
+  }
+  return {
+    block: { ordered, ...(listStart !== undefined ? { start: listStart } : {}), items },
+    next: index + 1,
+  };
+}
+
 function parseMarginaliaBlock(tokens: MdToken[], start: number): { block: MarginaliaBlock; next: number } {
   const token = tokens[start];
   const line = (token.map?.[0] ?? start) + 1;
@@ -384,11 +434,11 @@ function parseMarginaliaBlock(tokens: MdToken[], start: number): { block: Margin
     const inline = tokens[start + 1];
     if (inline?.type !== "inline") throw new Error(`Marginalia paragraph is missing inline content (line ${line})`);
     const image = marginaliaImageBlock(inline.children ?? []);
-    const block: MarginaliaBlock = image ?? { type: "paragraph", runs: inlineRuns(inline.children ?? null) };
+    const block: MarginaliaBlock = image ?? { type: "paragraph", runs: inlineRuns(inline.children ?? null, line) };
     return { block, next: start + 3 };
   }
   if (token.type === "bullet_list_open" || token.type === "ordered_list_open") {
-    const { block, next } = parseListRange(tokens, start, { flattenNestedItems: true });
+    const { block, next } = parseFlatList(tokens, start);
     return { block: { type: "list", ...block }, next };
   }
   if (token.type === "table_open") {
@@ -431,120 +481,276 @@ function parseMarginalia(tokens: MdToken[], start: number, id: string, md: Insta
   };
 }
 
-export function parseMarkdown(markdown: string, options: MarkdownParseOptions = {}): EditorialDocument {
-  const { frontmatter, body } = splitFrontmatter(markdown);
-  const md = new MarkdownIt({ html: false, linkify: true, typographer: false, breaks: false });
-  md.block.ruler.before("blockquote", "marginalia", marginaliaBlockRule, { alt: ["paragraph", "reference", "blockquote", "list"] });
-  const tokens = md.parse(body, {});
-  const children: EditorialNode[] = [];
-  let sequence = 0;
-  const nextId = (type: string) => `${type}-${String(++sequence).padStart(4, "0")}`;
+interface ParseContext {
+  md: InstanceType<typeof MarkdownIt>;
+  mode: EditorialMode;
+  nextId: (type: string) => string;
+}
 
-  let index = 0;
-  while (index < tokens.length) {
+/** One block starting at `index`: its node (absent for a dropped comment), and where it ends. */
+interface ParsedBlock {
+  node?: EditorialNode;
+  next: number;
+}
+
+const BLOCKQUOTE_UNSUPPORTED = new Map<string, string>([
+  ["fence", "a code block"],
+  ["code_block", "a code block"],
+  ["table_open", "a table"],
+  ["marginalia_open", "a marginalia container"],
+]);
+
+/** Text-bearing blocks of a blockquote, one line each. */
+function parseBlockquote(tokens: MdToken[], start: number, id: string): { node: EditorialNode; next: number } {
+  const collected: MdToken[] = [];
+  const lineBreak = { type: "hardbreak" } as MdToken;
+  let depth = 0;
+  // Set after any block boundary, so the next text starts on a new line instead of being glued
+  // to the previous paragraph.
+  let boundary = false;
+  let index = start + 1;
+  for (; index < tokens.length; index += 1) {
     const token = tokens[index];
-    if (token.type === "heading_open") {
-      const inline = tokens[index + 1];
-      const depth = Number(token.tag.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6;
-      children.push({ id: nextId("heading"), type: "heading", depth, runs: inlineRuns(inline?.children ?? null) });
-      index += 3;
+    if (token.type === "blockquote_close" && depth === 0) break;
+    if (token.type === "blockquote_open") depth += 1;
+    const unsupported = BLOCKQUOTE_UNSUPPORTED.get(token.type);
+    if (unsupported) {
+      throw new Error(`Blockquotes hold text, lists and other quotes, not ${unsupported} (line ${(token.map?.[0] ?? start) + 1})`);
+    }
+    if (token.type === "paragraph_open" || token.type === "heading_open" || token.type === "list_item_open" || token.type === "blockquote_open" || token.type === "blockquote_close") {
+      boundary = true;
+    }
+    if (token.type === "inline") {
+      if (collected.length && boundary) collected.push(lineBreak);
+      collected.push(...(token.children ?? []));
+      boundary = false;
+    }
+  }
+  const runs = inlineRuns(collected);
+  const text = textFromRuns(runs);
+  const attributionMatch = /^(.*)\n(?:—|--|By\s)\s*(.+)$/.exec(text);
+  return {
+    node: {
+      id,
+      type: "quote",
+      runs: attributionMatch ? [{ type: "text", text: attributionMatch[1] }] : runs,
+      attribution: attributionMatch?.[2],
+    },
+    next: index + 1,
+  };
+}
+
+/**
+ * A list item's own paragraph, then whatever is nested in it: a sub-list, further paragraphs,
+ * code, quotes. An item with nothing nested keeps the bare-runs shape.
+ */
+function listItemNode(content: Array<MdToken[] | EditorialNode>, line: number | undefined): ListItem {
+  const runs: InlineRun[] = [];
+  const blocks: EditorialNode[] = [];
+  let ownParagraph = false;
+  for (const entry of content) {
+    if (!Array.isArray(entry)) {
+      blocks.push(entry);
+    } else if (!ownParagraph) {
+      runs.push(...inlineRuns(entry, line));
+      ownParagraph = true;
+    } else {
+      blocks.push({ id: "", type: "paragraph", runs: inlineRuns(entry, line) });
+    }
+  }
+  return blocks.length === 0 ? runs : { runs, blocks };
+}
+
+function parseList(tokens: MdToken[], start: number, ctx: ParseContext): { node: EditorialNode; next: number } {
+  const ordered = tokens[start].type === "ordered_list_open";
+  const rawStart = ordered ? Number(tokens[start].attrGet("start") ?? 1) : 1;
+  const listStart = Number.isInteger(rawStart) && rawStart > 1 ? rawStart : undefined;
+  const items: ListItem[] = [];
+  let content: Array<MdToken[] | EditorialNode> | null = null;
+  let line: number | undefined;
+  let index = start + 1;
+  for (; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token.type === "list_item_open") {
+      content = [];
+      line = (token.map?.[0] ?? 0) + 1;
       continue;
     }
+    if (token.type === "list_item_close") {
+      if (content) items.push(listItemNode(content, line));
+      content = null;
+      continue;
+    }
+    if (token.type === "bullet_list_close" || token.type === "ordered_list_close") break;
     if (token.type === "paragraph_open") {
+      // Loose lists wrap item text in paragraphs; tight lists carry a bare inline token.
+      const inline = tokens[index + 1];
+      if (content && inline?.type === "inline") content.push(inline.children ?? []);
+      index += 2;
+      continue;
+    }
+    if (token.type === "inline") {
+      if (content) content.push(token.children ?? []);
+      continue;
+    }
+    if (content) {
+      const parsed = blockAt(tokens, index, ctx, true);
+      if (parsed) {
+        if (parsed.node) content.push(parsed.node);
+        index = parsed.next - 1;
+      }
+    }
+  }
+  return {
+    node: { id: ctx.nextId("list"), type: "list", ordered, ...(listStart !== undefined ? { start: listStart } : {}), items },
+    next: index + 1,
+  };
+}
+
+/**
+ * Parses the block at `index`. `nested` marks a block inside a list item, where page-level
+ * constructs (marginalia, layout nodes, page breaks) have no place. Unknown tokens return
+ * undefined so the caller can step over them.
+ */
+function blockAt(tokens: MdToken[], index: number, ctx: ParseContext, nested: boolean): ParsedBlock | undefined {
+  const token = tokens[index];
+  const line = (token.map?.[0] ?? index) + 1;
+  switch (token.type) {
+    case "heading_open": {
+      const inline = tokens[index + 1];
+      const depth = Number(token.tag.slice(1)) as 1 | 2 | 3 | 4 | 5 | 6;
+      return { node: { id: ctx.nextId("heading"), type: "heading", depth, runs: inlineRuns(inline?.children ?? null, line) }, next: index + 3 };
+    }
+    case "paragraph_open": {
       const inline = tokens[index + 1];
       const inlineTokens = inline?.children ?? [];
       if (inlineTokens.length === 1 && inlineTokens[0].type === "image") {
         const image = inlineTokens[0];
         // `![alt](src "caption")`: the title is the figure caption, as for a marginalia image.
         const title = image.attrGet("title");
-        children.push({
-          id: nextId("image"),
-          type: "image",
-          src: String(image.attrGet("src") ?? ""),
-          alt: image.content,
-          width: image.attrGet("width") === null || image.attrGet("width") === undefined ? undefined : String(image.attrGet("width")),
-          ...(title ? { caption: String(title) } : {}),
-        });
-      } else {
-        children.push({ id: nextId("paragraph"), type: "paragraph", runs: inlineRuns(inlineTokens) });
+        return {
+          node: {
+            id: ctx.nextId("image"),
+            type: "image",
+            src: String(image.attrGet("src") ?? ""),
+            alt: image.content,
+            width: image.attrGet("width") === null || image.attrGet("width") === undefined ? undefined : String(image.attrGet("width")),
+            ...(title ? { caption: String(title) } : {}),
+          },
+          next: index + 3,
+        };
       }
-      index += 3;
-      continue;
+      return { node: { id: ctx.nextId("paragraph"), type: "paragraph", runs: inlineRuns(inlineTokens, line) }, next: index + 3 };
     }
-    if (token.type === "marginalia_open") {
-      const parsed = parseMarginalia(tokens, index, nextId("marginalia"), md);
-      children.push(parsed.node);
-      index = parsed.next;
-      continue;
+    case "html_block": {
+      const remainder = token.content.replace(HTML_COMMENT, "").trim();
+      // A comment is not content. `<!-- pagebreak -->` is the Markdown spelling of a page break.
+      if (remainder) throw rawHtmlError(remainder, line);
+      if (!PAGEBREAK_COMMENT.test(token.content.trim())) return { next: index + 1 };
+      if (nested || ctx.mode === "deck") {
+        throw new Error(`A page-break comment cannot be used ${nested ? "inside a list item" : "in a deck document; a heading starts a new slide"} (line ${line})`);
+      }
+      return { node: { id: ctx.nextId("pagebreak"), type: "pagebreak" }, next: index + 1 };
     }
-    if (token.type === "bullet_list_open" || token.type === "ordered_list_open") {
-      const parsed = parseList(tokens, index, nextId("list"));
-      children.push(parsed.node);
-      index = parsed.next;
-      continue;
-    }
-    if (token.type === "blockquote_open") {
-      const parsed = parseBlockquote(tokens, index, nextId("quote"));
-      children.push(parsed.node);
-      index = parsed.next;
-      continue;
-    }
-    if (token.type === "fence") {
+    case "marginalia_open":
+      if (nested) throw new Error(`Marginalia containers are not supported inside list items (line ${line})`);
+      return { ...parseMarginalia(tokens, index, ctx.nextId("marginalia"), ctx.md) };
+    case "bullet_list_open":
+    case "ordered_list_open":
+      return parseList(tokens, index, ctx);
+    case "blockquote_open":
+      return parseBlockquote(tokens, index, ctx.nextId("quote"));
+    case "fence": {
       const lang = token.info.trim().split(/\s+/)[0];
       if (lang === "layout") {
-        children.push(parseLayout(token.content, nextId("layout")));
-        index += 1;
-        continue;
+        if (nested) throw new Error(`Layout blocks are page-level and not supported inside list items (line ${line})`);
+        return { node: parseLayout(token.content, ctx.nextId("layout")), next: index + 1 };
       }
-      children.push(
-        lang === "diagram"
-          ? parseDiagram(token.content, nextId("diagram"))
-          : { id: nextId("code"), type: "code", lang: lang || undefined, text: token.content.replace(/\n$/, "") },
-      );
-      index += 1;
-      continue;
+      return {
+        node: lang === "diagram"
+          ? parseDiagram(token.content, ctx.nextId("diagram"))
+          : { id: ctx.nextId("code"), type: "code", lang: lang || undefined, text: token.content.replace(/\n$/, "") },
+        next: index + 1,
+      };
     }
-    if (token.type === "code_block") {
-      children.push({ id: nextId("code"), type: "code", text: token.content.replace(/\n$/, "") });
-      index += 1;
-      continue;
+    case "code_block":
+      return { node: { id: ctx.nextId("code"), type: "code", text: token.content.replace(/\n$/, "") }, next: index + 1 };
+    case "table_open": {
+      const { block, next } = parseTableRange(tokens, index);
+      return { node: { id: ctx.nextId("table"), type: "table", ...block }, next };
     }
-    if (token.type === "table_open") {
-      const parsed = parseTable(tokens, index, nextId("table"));
-      children.push(parsed.node);
-      index = parsed.next;
-      continue;
-    }
-    if (token.type === "hr") {
-      children.push({ id: nextId("divider"), type: "divider" });
-      index += 1;
-      continue;
-    }
-    index += 1;
+    case "hr":
+      return { node: { id: ctx.nextId("divider"), type: "divider" }, next: index + 1 };
+    default:
+      return undefined;
   }
+}
 
-  const firstHeading = children.findIndex((node) => node.type === "heading" && node.depth === 1);
-  const headingTitle = firstHeading >= 0 ? textFromRuns((children[firstHeading] as Extract<EditorialNode, { type: "heading" }>).runs) : undefined;
-  if (firstHeading >= 0) children.splice(firstHeading, 1);
-
+/** Content-hash IDs for every node, nested blocks included. Bare temporary ids are replaced. */
+function assignIds(nodes: EditorialNode[]): void {
   const occurrences = new Map<string, number>();
-  for (const node of children) {
-    const { id: temporaryId, ...semanticNode } = node;
+  const visit = (node: EditorialNode): void => {
+    if (node.type === "list") {
+      for (const item of node.items) {
+        if (!Array.isArray(item) && item.blocks) item.blocks.forEach(visit);
+      }
+    }
+    const { id: _temporaryId, ...semanticNode } = node;
     const fingerprint = createHash("sha256").update(JSON.stringify(semanticNode)).digest("hex").slice(0, 12);
     const baseId = `${node.type}-${fingerprint}`;
     const occurrence = (occurrences.get(baseId) ?? 0) + 1;
     occurrences.set(baseId, occurrence);
     node.id = occurrence === 1 ? baseId : `${baseId}-${occurrence}`;
+  };
+  nodes.forEach(visit);
+}
+
+export function parseMarkdown(markdown: string, options: MarkdownParseOptions = {}): EditorialDocument {
+  assertRenderableText(markdown);
+  const { frontmatter, body } = splitFrontmatter(markdown);
+  const md = new MarkdownIt({ html: true, linkify: true, typographer: false, breaks: false });
+  md.block.ruler.before("blockquote", "marginalia", marginaliaBlockRule, { alt: ["paragraph", "reference", "blockquote", "list"] });
+  const tokens = md.parse(body, {});
+  let sequence = 0;
+  const mode = options.mode ?? frontmatter.mode ?? "a4";
+  const ctx: ParseContext = {
+    md,
+    mode: (["a4", "deck"] as const).find((candidate) => candidate === mode) ?? "a4",
+    nextId: (type: string) => `${type}-${String(++sequence).padStart(4, "0")}`,
+  };
+  const children: EditorialNode[] = [];
+  let index = 0;
+  while (index < tokens.length) {
+    const parsed = blockAt(tokens, index, ctx, false);
+    if (!parsed) {
+      index += 1;
+      continue;
+    }
+    if (parsed.node) children.push(parsed.node);
+    index = parsed.next;
   }
+
+  // The opening H1 is the document title whenever nothing outranks it, and in A4 it is then
+  // shown on the cover. It only leaves the body when the cover (or nothing, in a deck) would
+  // show it: a heading that differs from the front matter title is a section, not a duplicate.
+  const leading = children[0];
+  const leadingHeading = leading?.type === "heading" && leading.depth === 1 ? leading : undefined;
+  const explicitTitle = options.title ?? frontmatter.title;
+  const leadingTitle = leadingHeading ? textFromRuns(leadingHeading.runs) : undefined;
+  const duplicatesTitle = explicitTitle !== undefined && leadingTitle !== undefined && explicitTitle.trim() === leadingTitle.trim();
+  if (leadingHeading && mode !== "deck" && (explicitTitle === undefined || duplicatesTitle)) children.shift();
+
+  assignIds(children);
 
   const document = {
     id: options.id ?? `doc-${createHash("sha256").update(markdown).digest("hex").slice(0, 12)}`,
-    title: options.title ?? frontmatter.title ?? headingTitle ?? "未命名文档",
+    title: explicitTitle ?? leadingTitle ?? "未命名文档",
     subtitle: frontmatter.subtitle,
     author: options.author ?? frontmatter.author,
-    mode: options.mode ?? frontmatter.mode ?? "a4",
+    mode,
     theme: options.theme ?? frontmatter.theme ?? "paper",
-    language: frontmatter.language ?? "zh",
+    // A regional tag such as `zh-CN` is reduced to its language: Typst takes ISO 639 codes only.
+    language: (frontmatter.language ?? "zh").split("-")[0].trim(),
     children,
   };
   return editorialDocumentSchema.parse(document);

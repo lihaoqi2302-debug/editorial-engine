@@ -1,10 +1,14 @@
 import { CETZ_IMPORT, renderCetzFlow } from "@editorial/charts";
-import type {
-  EditorialDocument,
-  EditorialNode,
-  InlineRun,
-  MarginaliaBlock,
+import {
+  listItemBlocks,
+  listItemRuns,
+  type EditorialDocument,
+  type EditorialNode,
+  type InlineRun,
+  type ListItem,
+  type MarginaliaBlock,
 } from "@editorial/semantic-schema";
+import { assertRenderableText } from "./markdown.ts";
 
 export interface TypstRenderOptions {
   tokensPath: string;
@@ -13,9 +17,15 @@ export interface TypstRenderOptions {
   resolveDiagram: (node: Extract<EditorialNode, { type: "diagram" }>) => string;
   deckLayout?: DeckLayout;
   deckSlides?: number[];
-}
+};
 
+/**
+ * A Typst string literal. Typst only knows `\\ \" \n \r \t \u{..}`: any other JSON escape
+ * (`\b`, `\f`, `\u0007`) comes out as a visible backslash, so such text is refused here. This
+ * also guards documents that arrive as AST JSON and never passed through the Markdown parser.
+ */
 function typstString(value: string): string {
+  assertRenderableText(value);
   return JSON.stringify(value);
 }
 
@@ -62,7 +72,19 @@ function renderRuns(runs: InlineRun[], options: TypstRenderOptions): string {
           return "";
       }
     })
-    .join(" ");
+    // No separator: the runs are adjacent, and any space the source had is part of a text run.
+    .join("");
+}
+
+/**
+ * A list item: its own text, then the blocks nested in it. Typst takes the blank lines as
+ * paragraph breaks inside the item, so a sub-list or a code block stays under its bullet.
+ */
+function renderListItem(item: ListItem, document: EditorialDocument, options: TypstRenderOptions): string {
+  const runs = renderRuns(listItemRuns(item), options);
+  const blocks = listItemBlocks(item).map((node) => renderNode(node, document, options));
+  if (blocks.length === 0) return `[${runs}]`;
+  return `[\n${runs}\n\n${blocks.join("\n\n")}\n]`;
 }
 
 function renderTable(headers: string[], rows: string[][], widths: number[] | undefined, theme: string): string {
@@ -154,7 +176,7 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
     case "paragraph":
       return `${renderRuns(node.runs, options)}\n#v(0.25em)`;
     case "list": {
-      const items = node.items.map((item) => `[${renderRuns(item, options)}]`).join(", ");
+      const items = node.items.map((item) => renderListItem(item, document, options)).join(", ");
       const start = node.ordered && node.start !== undefined && node.start !== 1 ? `start: ${node.start}, ` : "";
       return `#${node.ordered ? "enum" : "list"}(${start}${items})`;
     }
@@ -480,7 +502,7 @@ function typstPreamble(document: EditorialDocument, options: TypstRenderOptions)
 }
 
 export function generateTypst(document: EditorialDocument, options: TypstRenderOptions): string {
-  const preamble = `${typstPreamble(document, options)}\n#apply-editorial-base(theme: ${typstString(document.theme)}, mode: ${typstString(document.mode)})[\n`;
+  const preamble = `${typstPreamble(document, options)}\n#apply-editorial-base(theme: ${typstString(document.theme)}, mode: ${typstString(document.mode)}, language: ${typstString(document.language)})[\n`;
   const body = document.mode === "deck" ? renderDeck(document, options) : renderReport(document, options);
   return `${preamble}${body}\n]\n`;
 }
@@ -498,5 +520,5 @@ export function generateDeckMeasurementTypst(document: EditorialDocument, option
     // exact same line breaks, otherwise `titleHeight` drifts between measure and render.
     return `#editorial-slide-measurement(${slideNumber}, ${typstString(joinWordsForDisplay(slide.title))}, [\n${body}\n], ${typstString(layout)}, ${bodyWidth}, theme: ${typstString(document.theme)})`;
   });
-  return `${typstPreamble(document, options)}\n#apply-editorial-base(theme: ${typstString(document.theme)}, mode: "deck")[\n${measurements.join("\n\n")}\n]\n`;
+  return `${typstPreamble(document, options)}\n#apply-editorial-base(theme: ${typstString(document.theme)}, mode: "deck", language: ${typstString(document.language)})[\n${measurements.join("\n\n")}\n]\n`;
 }

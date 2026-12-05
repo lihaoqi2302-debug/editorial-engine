@@ -89,7 +89,21 @@ export const editorialNodeSchema = z.discriminatedUnion("type", [
     type: z.literal("list"),
     ordered: z.boolean(),
     start: z.number().int().positive().optional(),
-    items: z.array(z.array(inlineRunSchema)),
+    /**
+     * An item is its inline runs, or an object carrying those runs plus the blocks nested in
+     * the item (a sub-list, further paragraphs, code, quotes, ...). Simple items keep the bare
+     * array, so existing lists and their content-hash IDs are unchanged.
+     */
+    items: z.array(z.union([
+      z.array(inlineRunSchema),
+      z.object({
+        runs: z.array(inlineRunSchema),
+        // A getter, not z.lazy: it is the only form TypeScript can infer through the cycle.
+        get blocks() {
+          return z.array(editorialNodeSchema).optional();
+        },
+      }),
+    ])),
   }),
   z.object({
     id: z.string().min(1),
@@ -219,13 +233,15 @@ export const editorialDocumentSchema = z.object({
   author: z.string().optional(),
   mode: editorialModeSchema,
   theme: editorialThemeSchema,
-  language: z.string().default("zh"),
+  // An ISO 639 code, the only form Typst's `text.lang` accepts; it reaches the typesetter.
+  language: z.string().regex(/^[A-Za-z]{2,3}$/, "Language must be a two- or three-letter ISO 639 code such as zh or en").default("zh"),
   children: z.array(editorialNodeSchema),
 });
 
 export type EditorialMode = z.infer<typeof editorialModeSchema>;
 export type EditorialTheme = z.infer<typeof editorialThemeSchema>;
 export type InlineRun = z.infer<typeof inlineRunSchema>;
+export type ListItem = Extract<EditorialNode, { type: "list" }>["items"][number];
 export type MarginaliaBlock = z.infer<typeof marginaliaBlockSchema>;
 export type EditorialNode = z.infer<typeof editorialNodeSchema>;
 export type EditorialDocument = z.infer<typeof editorialDocumentSchema>;
@@ -258,6 +274,16 @@ export function marginaliaBodyText(body: MarginaliaBlock[]): string {
   return body.map(marginaliaBlockText).join("\n");
 }
 
+/** The inline content of a list item, in either item shape. */
+export function listItemRuns(item: ListItem): InlineRun[] {
+  return Array.isArray(item) ? item : item.runs;
+}
+
+/** The nested blocks that follow a list item's own paragraph (empty for the bare-runs shape). */
+export function listItemBlocks(item: ListItem): EditorialNode[] {
+  return Array.isArray(item) ? [] : item.blocks ?? [];
+}
+
 export function walkNodes(document: EditorialDocument): EditorialNode[] {
   return document.children.flatMap((node) => [node]);
 }
@@ -266,72 +292,79 @@ export function findNode(document: EditorialDocument, nodeId: string): Editorial
   return document.children.find((node) => node.id === nodeId);
 }
 
+/** Flattens one block, including the blocks nested in list items, into plain text. */
+export function nodeText(node: EditorialNode): string {
+  const chunks: string[] = [];
+  switch (node.type) {
+    case "heading":
+    case "paragraph":
+    case "quote":
+      chunks.push(textFromRuns(node.runs));
+      break;
+    case "list":
+      for (const item of node.items) {
+        chunks.push(textFromRuns(listItemRuns(item)), ...listItemBlocks(item).map(nodeText));
+      }
+      break;
+    case "callout":
+      chunks.push(node.title, textFromRuns(node.runs));
+      break;
+    case "marginalia":
+      chunks.push(marginaliaBodyText(node.body), node.label ?? "", textFromRuns(node.note));
+      break;
+    case "code":
+      chunks.push(node.text);
+      break;
+    case "table":
+      chunks.push(...node.headers, ...node.rows.flat());
+      break;
+    case "image":
+      chunks.push(node.alt, node.caption ?? "");
+      break;
+    case "advanced-image":
+      chunks.push(node.alt, node.caption ?? "");
+      break;
+    case "feature-spread":
+      chunks.push(
+        node.kicker,
+        node.title,
+        textFromRuns(node.body),
+        node.continuationTitle ?? "",
+        node.continuation ? textFromRuns(node.continuation) : "",
+        node.image.alt,
+        node.image.caption ?? "",
+      );
+      break;
+    case "thesis-page":
+      chunks.push(
+        textFromRuns(node.statement),
+        node.kicker ?? "",
+        node.title ?? "",
+        node.support ? textFromRuns(node.support) : "",
+        node.attribution ?? "",
+        node.number ?? "",
+      );
+      break;
+    case "cross-grid":
+      for (const cell of node.cells) {
+        chunks.push(
+          cell.kind === "article"
+            ? `${cell.label}\n${cell.title}\n${textFromRuns(cell.body)}`
+            : `${cell.alt}\n${cell.caption ?? ""}`,
+        );
+      }
+      break;
+    case "diagram":
+      chunks.push(node.title ?? "", node.caption ?? "", ...(node.nodes ?? []));
+      break;
+    default:
+      break;
+  }
+  return chunks.filter(Boolean).join("\n");
+}
+
 export function documentText(document: EditorialDocument): string {
   const chunks: string[] = [document.title, document.subtitle ?? "", document.author ?? ""];
-  for (const node of document.children) {
-    switch (node.type) {
-      case "heading":
-      case "paragraph":
-      case "quote":
-        chunks.push(textFromRuns(node.runs));
-        break;
-      case "list":
-        chunks.push(...node.items.map(textFromRuns));
-        break;
-      case "callout":
-        chunks.push(node.title, textFromRuns(node.runs));
-        break;
-      case "marginalia":
-        chunks.push(marginaliaBodyText(node.body), node.label ?? "", textFromRuns(node.note));
-        break;
-      case "code":
-        chunks.push(node.text);
-        break;
-      case "table":
-        chunks.push(...node.headers, ...node.rows.flat());
-        break;
-      case "image":
-        chunks.push(node.alt, node.caption ?? "");
-        break;
-      case "advanced-image":
-        chunks.push(node.alt, node.caption ?? "");
-        break;
-      case "feature-spread":
-        chunks.push(
-          node.kicker,
-          node.title,
-          textFromRuns(node.body),
-          node.continuationTitle ?? "",
-          node.continuation ? textFromRuns(node.continuation) : "",
-          node.image.alt,
-          node.image.caption ?? "",
-        );
-        break;
-      case "thesis-page":
-        chunks.push(
-          textFromRuns(node.statement),
-          node.kicker ?? "",
-          node.title ?? "",
-          node.support ? textFromRuns(node.support) : "",
-          node.attribution ?? "",
-          node.number ?? "",
-        );
-        break;
-      case "cross-grid":
-        for (const cell of node.cells) {
-          chunks.push(
-            cell.kind === "article"
-              ? `${cell.label}\n${cell.title}\n${textFromRuns(cell.body)}`
-              : `${cell.alt}\n${cell.caption ?? ""}`,
-          );
-        }
-        break;
-      case "diagram":
-        chunks.push(node.title ?? "", node.caption ?? "", ...(node.nodes ?? []));
-        break;
-      default:
-        break;
-    }
-  }
+  chunks.push(...document.children.map(nodeText));
   return chunks.filter(Boolean).join("\n");
 }

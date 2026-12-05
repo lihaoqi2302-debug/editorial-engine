@@ -36,7 +36,9 @@
   }
 }
 
-#let apply-editorial-base(theme: "paper", mode: "a4", body) = {
+// `language` is the document's ISO 639 code. It reaches Typst's `text.lang`, which drives
+// script-dependent typography; it used to be pinned to "zh" whatever the document declared.
+#let apply-editorial-base(theme: "paper", mode: "a4", body, language: "zh") = {
   let t = editorial-themes.at(theme)
   let (width, height) = editorial-page-size(mode)
   let is-deck = mode == "deck"
@@ -78,7 +80,7 @@
     font: ("Noto Sans SC", "Noto Serif SC"),
     size: if is-deck { 18pt } else { 10.5pt },
     fill: t.ink,
-    lang: "zh",
+    lang: language,
     cjk-latin-spacing: auto,
   )
   set par(
