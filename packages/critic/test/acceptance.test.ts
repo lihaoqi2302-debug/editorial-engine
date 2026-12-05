@@ -79,3 +79,32 @@ test("auto-split corpus case is criticised against the final reflowed document",
     rmSync(output, { recursive: true, force: true });
   }
 });
+
+test("A4 acceptance checks rendered pages, repeated table heads and raster DPI with locations", async (t) => {
+  const corpus = workspaceTempDir("quality-a4-");
+  t.after(() => rmSync(corpus, { recursive: true, force: true }));
+  const rows = Array.from({ length: 68 }, (_, index) => `| ${index + 1} | Local data |`).join("\n");
+  writeFileSync(join(corpus, "long-table.md"), `# Report\n\n| No. | Data |\n| --- | --- |\n${rows}\n`);
+  writeFileSync(join(corpus, "pixel.png"), Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64",
+  ));
+  writeFileSync(join(corpus, "low-dpi.md"), "# Report\n\n[![Small](pixel.png)](https://example.com/figure)");
+  const manifest = join(corpus, "manifest.json");
+  writeFileSync(manifest, JSON.stringify({ cases: [
+    { id: "long-table", path: "long-table.md", mode: "a4" },
+    { id: "low-dpi", path: "low-dpi.md", mode: "a4", assetRoot: ".", expectedDirectPass: false,
+      expectedDiagnostic: { idPrefix: "image-", page: 2 } },
+  ] }));
+  const report = await runQualityCorpus(manifest, join(corpus, "out"));
+  assert.equal(report.expectationMismatches, 0);
+  const [table, image] = report.cases;
+  assert.equal(table.directPass, true);
+  assert.ok((table.metrics.a4Layout?.tables[0]?.pages.length ?? 0) > 1, "the test table must actually paginate");
+  assert.deepEqual(table.metrics.a4Layout?.tables[0].headerPages, table.metrics.a4Layout?.tables[0].pages);
+  assert.equal(image.directPass, false);
+  assert.ok(image.errors.some((issue) => issue.id.startsWith("image-") && issue.message.includes("200")
+    && issue.page === 2 && issue.nodeId?.startsWith("paragraph-")));
+  rmSync(join(corpus, "pixel.png"));
+  const missingAsset = await runQualityCorpus(manifest, join(corpus, "out"), { input: "low-dpi" });
+  assert.equal(missingAsset.expectationMismatches, 1, "a missing fixture must not pass the expected DPI-failure case");
+});

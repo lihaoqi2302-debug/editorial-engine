@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { decodePng } from "../src/png.ts";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { findProjectRoot, generateTypst, parseMarkdown, renderMarkdown, type TypstRenderOptions } from "../src/index.ts";
@@ -106,4 +107,45 @@ test("renders the advanced Markdown sample to six pages", () => {
   assert.ok(result.bytes > 10_000);
   const typst = readFileSync(result.typstPath, "utf8");
   assert.ok(typst.includes("#editorial-adv-feature-spread("));
+});
+
+test("the left image on a feature spread continuation leaves the full gutter before the text", () => {
+  const result = renderMarkdown(layoutFence({
+    type: "feature-spread",
+    kicker: "REVIEW",
+    title: "First page",
+    body: [{ type: "text", text: "First page text." }],
+    continuationTitle: "Continuation text",
+    continuation: [{ type: "text", text: "Left artwork and right text have independent columns." }],
+    image: { src: "assets/architecture.svg" },
+  }), {}, {
+    root, assetRoot: resolve(root, "examples"),
+    output: resolve(root, ".editorial/test-output/spread-gutter.pdf"),
+    ppi: 100,
+  });
+  const { data, width, height } = decodePng(readFileSync(result.previewPaths[2]));
+  // The left image ends near 54% of the A4 width. Between 54.5% and 57.5% lies the
+  // 10 mm gutter. Look only at the heading/body band, away from the running header.
+  for (let y = Math.ceil(height * 0.09); y < height * 0.34; y++) {
+    for (let x = Math.ceil(width * 0.545); x < width * 0.575; x++) {
+      const offset = (y * width + x) * 4;
+      assert.ok(data[offset] > 180 && data[offset + 1] > 180 && data[offset + 2] > 180,
+        `unexpected ink in the continuation gutter at ${x},${y}`);
+    }
+  }
+});
+
+test("a feature spread accepts page-relative height and a column-relative gutter", () => {
+  const result = renderMarkdown(layoutFence({
+    type: "feature-spread", kicker: "Review", title: "Title",
+    body: [{ type: "text", text: "Short text" }],
+    image: { src: "assets/architecture.svg" },
+    height: "70%", gap: "5%",
+  }), {}, {
+    root, assetRoot: resolve(root, "examples"),
+    output: resolve(root, ".editorial/test-output/spread-relative.pdf"),
+    preview: false,
+  });
+  assert.equal(result.pageCount, 3);
+  assert.ok(result.reportLayoutPath);
 });

@@ -121,7 +121,13 @@
   )
 }
 
-#let editorial-table(headers, rows, widths: none, theme: "paper") = {
+// Markers have zero extent. The critic reads these from the same source as the PDF.
+#let editorial-a4-marker(id, kind, details: (:)) = context {
+  let pos = here().position()
+  [#metadata((id: id, kind: kind, page: pos.page, y: pos.y.pt(), ..details)) <editorial-a4-layout>]
+}
+
+#let editorial-table(headers, rows, widths: none, theme: "paper", id: none) = {
   let t = editorial-themes.at(theme)
   let columns = if widths == none {
     (1fr,) * headers.len()
@@ -135,9 +141,15 @@
     stroke: none,
     inset: (x: 2.2mm, y: 1.8mm),
     table.hline(y: 0, stroke: 1.5pt + t.ink),
-    table.header(..headers.map(header => text(size: 9pt, weight: "bold", fill: t.ink, header))),
+    table.header(..headers.enumerate().map(((index, header)) => {
+      let label = text(size: 9pt, weight: "bold", fill: t.ink, header)
+      if id != none and index == 0 { editorial-a4-marker(id, "table-header") + label } else { label }
+    })),
     table.hline(y: 1, stroke: 0.9pt + t.ink),
-    ..rows.flatten().map(cell => text(size: 9pt, fill: t.ink, cell)),
+    ..rows.map(row => row.enumerate().map(((index, cell)) => {
+      let value = text(size: 9pt, fill: t.ink, cell)
+      if id != none and index == 0 { editorial-a4-marker(id, "table-row") + value } else { value }
+    })).flatten(),
     table.hline(y: rows.len() + 1, stroke: 1.5pt + t.ink),
   )
 }
@@ -315,6 +327,7 @@
   alt: "",
   border: auto,
   background: none,
+  report-image: none,
   theme: "paper",
 ) = {
   assert(editorial-adv-fits.contains(fit), message: "editorial-adv-image fit must be cover, contain, or stretch")
@@ -337,6 +350,9 @@
     )
   }
   block(width: width, breakable: false, {
+    if report-image != none {
+      editorial-a4-marker(report-image.node-id, "image", details: (source: report-image.source))
+    }
     // The outer box, not the decoded image's aspect ratio, owns the geometry.
     box(
       width: 100%,
@@ -372,13 +388,19 @@
   image-ratio: 0.58,
   gap: 10mm,
   caption: none,
+  id: none,
+  image-source: none,
 ) = {
   assert(image-side == "left" or image-side == "right", message: "editorial-adv-feature-pane image-side must be left or right")
   assert(image-ratio > 0 and image-ratio < 1, message: "editorial-adv-feature-pane image-ratio must be between 0 and 1")
   let t = editorial-themes.at(theme)
-  let image-width = (editorial-adv-content-width - gap) * image-ratio
-  let text-width = editorial-adv-content-width - gap - image-width
-  let text-pane = block(width: 100%, height: height, {
+  let gutter = if type(gap) == ratio { gap * editorial-adv-content-width } else { gap }
+  // Feature spreads always start on fresh A4 pages inside the 20 mm top and bottom margins.
+  let body-height = editorial-page-size("a4").at(1) - 40mm
+  let pane-height = if type(height) == ratio { height * body-height } else { height }
+  let image-width = (editorial-adv-content-width - gutter) * image-ratio
+  let text-width = editorial-adv-content-width - gutter - image-width
+  let copy = {
     editorial-adv-section-label(kicker, theme: theme)
     v(5mm)
     text(size: 25pt, weight: "bold", fill: t.ink, title)
@@ -387,21 +409,31 @@
     v(7mm)
     set text(size: 10pt, fill: t.ink)
     body
+  }
+  let text-pane = block(width: 100%, height: pane-height, {
+    if id != none {
+      context {
+        let used = measure(copy, width: text-width).height
+        editorial-a4-marker(id, "feature-text", details: (height: used.pt(), available: pane-height.pt()))
+      }
+    }
+    copy
   })
   let image-pane = editorial-adv-image(
     src,
     width: image-width,
-    height: height,
+    height: pane-height,
     fit: fit,
     align-x: "center",
     align-y: "center",
     caption: caption,
+    report-image: if id == none or image-source == none { none } else { (node-id: id, source: image-source) },
     theme: theme,
   )
-  block(width: editorial-adv-content-width, height: height, breakable: false, {
+  block(width: editorial-adv-content-width, height: pane-height, breakable: false, {
     grid(
-      columns: (text-width, image-width),
-      column-gutter: gap,
+      columns: if image-side == "left" { (image-width, text-width) } else { (text-width, image-width) },
+      column-gutter: gutter,
       if image-side == "left" { image-pane } else { text-pane },
       if image-side == "left" { text-pane } else { image-pane },
     )
@@ -422,6 +454,8 @@
   gap: 10mm,
   caption: none,
   continuation-title: none,
+  id: none,
+  image-source: none,
 ) = {
   editorial-adv-feature-pane(
     kicker,
@@ -429,6 +463,8 @@
     body,
     src,
     image-side: "right",
+    id: id,
+    image-source: image-source,
     theme: theme,
     fit: fit,
     height: height,
@@ -443,6 +479,8 @@
     if continuation == none { body } else { continuation },
     src,
     image-side: "left",
+    id: id,
+    image-source: image-source,
     theme: theme,
     fit: fit,
     height: height,

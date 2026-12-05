@@ -13,9 +13,11 @@ import { criticDocument, type CriticCheck, type CriticReport } from "./critic.ts
 
 export interface QualityCorpusCase {
   id: string;
-  mode: "deck";
+  mode: "deck" | "a4";
+  assetRoot?: string;
   path: string;
   expectedDirectPass?: boolean;
+  expectedDiagnostic?: { idPrefix: string; page: number };
 }
 
 export interface QualityCorpusManifest {
@@ -24,7 +26,7 @@ export interface QualityCorpusManifest {
 
 export interface QualityCaseResult {
   id: string;
-  mode: "deck";
+  mode: "deck" | "a4";
   path: string;
   expectedDirectPass: boolean;
   directPass: boolean;
@@ -39,12 +41,14 @@ export interface QualityCaseResult {
     pdfBytes?: number;
     durationMs?: number;
     measurementDurationMs?: number;
+    reportLayoutDurationMs?: number;
     characters?: number;
     nodes?: number;
     slides?: number;
     maxSlideCharacters?: number;
     slideLayouts?: string[];
     images?: number;
+    a4Layout?: CriticReport["metrics"]["a4Layout"];
     physicalMeasurementStatus?: CriticReport["metrics"]["physicalMeasurement"]["status"];
     /** Automatic deck reflow observability, taken from the render result. */
     reflowPasses?: number;
@@ -100,10 +104,11 @@ function checkError(id: string, message: string): CriticCheck {
   return { id, status: "error", message };
 }
 
-function directPass(report: CriticReport): boolean {
-  return report.errors.length === 0
-    && (report.metrics.pageCount ?? 0) > 0
-    && report.metrics.physicalMeasurement.status === "complete";
+function directPass(report: CriticReport, mode: QualityCorpusCase["mode"]): boolean {
+  const verified = mode === "deck"
+    ? report.metrics.physicalMeasurement.status === "complete"
+    : report.metrics.a4Layout?.status === "complete" || report.metrics.a4Layout?.status === "not-needed";
+  return report.errors.length === 0 && (report.metrics.pageCount ?? 0) > 0 && verified;
 }
 
 /**
@@ -148,11 +153,13 @@ export async function runQualityCorpus(
   for (const item of selected) {
     const sourcePath = resolve(corpusDir, item.path);
     const pdfPath = resolve(resolvedOutput, `${item.id}.pdf`);
+    const assetRoot = item.assetRoot === undefined ? resolve(root, "examples") : resolve(corpusDir, item.assetRoot);
     let errors: CriticCheck[] = [];
     let warnings: CriticCheck[] = [];
     let report: CriticReport | undefined;
     let durationMs: number | undefined;
     let measurementDurationMs: number | undefined;
+    let reportLayoutDurationMs: number | undefined;
     let reflowPasses: number | undefined;
     let reflowChanged: boolean | undefined;
     let reflowUnresolved: number[] | undefined;
@@ -163,12 +170,13 @@ export async function runQualityCorpus(
       });
       const rendered = await renderDocumentAsync(document, {
         root,
-        assetRoot: resolve(root, "examples"),
+        assetRoot,
         output: pdfPath,
         preview: false,
       });
       durationMs = rendered.durationMs;
       measurementDurationMs = rendered.measurementDurationMs;
+      reportLayoutDurationMs = rendered.reportLayoutDurationMs;
       reflowPasses = rendered.reflow?.passes;
       reflowChanged = rendered.reflow?.changed;
       reflowUnresolved = rendered.reflow?.unresolved;
@@ -194,7 +202,7 @@ export async function runQualityCorpus(
         : undefined;
       report = criticDocument(finalDocument, {
         root,
-        assetRoot: resolve(root, "examples"),
+        assetRoot,
         pdfPath,
         deckMeasurements: measurements,
       });
@@ -206,16 +214,22 @@ export async function runQualityCorpus(
     } catch (error) {
       errors = [...errors, checkError("acceptance-pipeline", (error as Error).message)];
     }
-    const passed = report ? directPass(report) : false;
+    const passed = report ? directPass(report, item.mode) : false;
     const expected = item.expectedDirectPass ?? true;
-    const failureReasons = errors.map((item) => `${item.id}: ${item.message}`);
+    const diagnostic = item.expectedDiagnostic;
+    const diagnosticMatched = !diagnostic || errors.some((issue) =>
+      issue.id.startsWith(diagnostic.idPrefix) && issue.page === diagnostic.page);
+    const failureReasons = errors.map((issue) => `${issue.id}: ${issue.message}`);
+    if (diagnostic && !diagnosticMatched) {
+      failureReasons.push(`Missing expected ${diagnostic.idPrefix} diagnostic on page ${diagnostic.page}`);
+    }
     cases.push({
       id: item.id,
       mode: item.mode,
       path: item.path,
       expectedDirectPass: expected,
       directPass: passed,
-      expectationMet: passed === expected,
+      expectationMet: passed === expected && diagnosticMatched,
       failureReasons,
       errors,
       warnings,
@@ -233,6 +247,7 @@ export async function runQualityCorpus(
         slideLayouts: report?.metrics.slideLayouts,
         images: report?.metrics.images,
         physicalMeasurementStatus: report?.metrics.physicalMeasurement.status,
+        ...(item.mode === "a4" ? { a4Layout: report?.metrics.a4Layout, reportLayoutDurationMs } : {}),
         reflowPasses,
         reflowChanged,
         reflowUnresolved,
@@ -274,7 +289,8 @@ async function cli(): Promise<void> {
   console.log(`Quality corpus: ${report.pass}/${report.total} direct pass (${(report.rate * 100).toFixed(1)}%)`);
   console.log(`JSON: ${resolve(outputDir, "quality-report.json")}`);
   if (report.expectationMismatches) {
-    console.error(`${report.expectationMismatches} result(s) differ from the honest manifest expectations.`);
+    console.error(`${report.expectationMismatches} result(s) differ from the manifest expectations.`);
+    process.exitCode = 1;
   }
 }
 

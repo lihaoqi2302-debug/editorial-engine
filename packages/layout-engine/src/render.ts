@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { PDFDocument, ParseSpeeds } from "pdf-lib";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,12 +12,13 @@ import {
   type EditorialNode,
 } from "@editorial/semantic-schema";
 import { parseMarkdown, type MarkdownParseOptions } from "./markdown.ts";
+import { publishOutputChanges, type OutputChange } from "./publication.ts";
+import { needsReportLayout, reportLayoutPath, reportLayoutQuery, reportLayoutSchema } from "./report-layout.ts";
 import { reflowDeckDocument, type DeckReflowChange } from "./deck-reflow.ts";
 import { assertWithinWorkspace, realPathOfNearestExisting } from "./paths.ts";
 import {
   deckMeasurementsPath,
   mergeDeckMeasurementReports,
-  mergeDeckMeasurements,
   normalizeDeckMeasurements,
   writeDeckMeasurements,
   type DeckMeasurementReport,
@@ -72,6 +73,8 @@ export interface RenderResult {
   measurementDurationMs: number;
   reassembleDurationMs: number;
   measurementPath?: string;
+  reportLayoutPath?: string;
+  reportLayoutDurationMs?: number;
   measurementTypstPath?: string;
   deckMeasurements?: DeckSlideMeasurement[];
   reflow?: {
@@ -493,12 +496,30 @@ const FAST_PDF_LOAD = { parseSpeed: ParseSpeeds.Fastest, updateMetadata: false }
 // periodic macrotask yields plus an AcroForm lookup; these PDFs carry no form fields.
 const FAST_PDF_SAVE = { objectsPerTick: Number.POSITIVE_INFINITY, updateFieldAppearances: false } as const;
 
+function defaultOutput(root: string, document: EditorialDocument, deckSlide?: number): string {
+  const name = deckSlide === undefined ? document.id : `${document.id}-slide-${deckSlide}`;
+  return resolve(root, "dist", `${name}.pdf`);
+}
+
+function outputQueueKey(root: string, output: string): string {
+  const key = realPathOfNearestExisting(resolve(root, output));
+  return `output:${process.platform === "win32" ? key.toLowerCase() : key}`;
+}
+
 /**
  * Renders a document, returning synchronously. Physical slide measurement and compilation run one
  * after the other; use `renderDocumentAsync` to overlap them.
  */
 export function renderDocument(documentInput: EditorialDocument, options: RenderOptions = {}): RenderResult {
-  return renderPassSync(documentInput, options, options.deckSlide !== undefined);
+  const started = performance.now();
+  const document = editorialDocumentSchema.parse(documentInput);
+  const root = realWorkspaceRoot(findProjectRoot(options.root ?? process.cwd()));
+  const publication = preparePublication(root, document, options);
+  if (OUTPUT_QUEUES.has(outputQueueKey(root, publication.finalPdf))) {
+    throw new Error(`Output is busy with an asynchronous render: ${publication.finalPdf}`);
+  }
+  const result = renderPassSync(document, { ...options, root, output: publication.stagedPdf }, options.deckSlide !== undefined);
+  return publishRender(root, publication, result, started);
 }
 
 /**
@@ -513,17 +534,63 @@ export async function renderDocumentAsync(
 ): Promise<RenderResult> {
   const document = editorialDocumentSchema.parse(documentInput);
   const root = realWorkspaceRoot(findProjectRoot(options.root ?? process.cwd()));
-  const output = options.output ?? resolve(root, "dist", `${document.id}.pdf`);
+  const output = options.output ?? defaultOutput(root, document, options.deckSlide);
   // A single-slide render writes the same output PDF, AST and preview names as a full render, so it
   // takes the same queue. `replaceDeckSlide` renders its private probe through `renderPassAsync`
   // instead: it already holds the queue of the document it patches.
-  return await withOutputQueue(root, output, async () =>
-    await renderPassAsync(document, options, options.deckSlide !== undefined));
+  return await withOutputQueue(root, output, () => renderThenPublish(document, root, { ...options, output }));
+}
+
+interface RenderPublication {
+  finalPdf: string;
+  stagedPdf: string;
+  backupDirectory: string;
+}
+
+function preparePublication(root: string, document: EditorialDocument, options: RenderOptions): RenderPublication {
+  const finalPdf = assertWithinWorkspace(root, options.output ?? defaultOutput(root, document, options.deckSlide), "output");
+  const taskId = newRenderTaskId(document, { ...options, output: finalPdf });
+  const directory = assertWithinWorkspace(root, resolve(root, ".editorial/tmp", taskId), "temporary directory");
+  return { finalPdf, stagedPdf: resolve(directory, basename(finalPdf)), backupDirectory: resolve(directory, "previous") };
+}
+
+function publishRender(root: string, publication: RenderPublication, result: RenderResult, started: number): RenderResult {
+  const { finalPdf: pdfPath, backupDirectory } = publication;
+  const outputDirectory = dirname(pdfPath);
+  const astPath = `${pdfPath}.ast.json`;
+  const measurementPath = deckMeasurementsPath(pdfPath);
+  const stagedMeasurement = result.measurementPath && existsSync(result.measurementPath) ? result.measurementPath : undefined;
+  const previewPaths = result.previewPaths.map((path) => resolve(outputDirectory, basename(path)));
+  const changes: OutputChange[] = [
+    ...result.previewPaths.map((staged, index) => ({ staged, target: previewPaths[index] })),
+    { staged: result.astPath, target: astPath },
+    { staged: stagedMeasurement, target: measurementPath },
+    { staged: result.reportLayoutPath, target: reportLayoutPath(pdfPath) },
+  ];
+  const currentPreviews = new Set(previewPaths);
+  forEachOutputPreview(pdfPath, undefined, (target) => {
+    if (!currentPreviews.has(target)) changes.push({ target });
+  });
+  changes.push({ staged: result.pdfPath, target: pdfPath });
+  mkdirSync(assertWithinWorkspace(root, outputDirectory, "output directory"), { recursive: true });
+  publishOutputChanges(root, backupDirectory, changes);
+  return {
+    ...result, pdfPath, astPath, previewPaths, durationMs: Math.round(performance.now() - started),
+    measurementPath: stagedMeasurement ? measurementPath : undefined,
+    reportLayoutPath: result.reportLayoutPath ? reportLayoutPath(pdfPath) : undefined,
+  };
+}
+
+async function renderThenPublish(document: EditorialDocument, root: string, options: RenderOptions): Promise<RenderResult> {
+  const started = performance.now();
+  const publication = preparePublication(root, document, options);
+  const result = await renderPassAsync(document, { ...options, root, output: publication.stagedPdf }, options.deckSlide !== undefined);
+  return publishRender(root, publication, result, started);
 }
 
 /** Serializes work sharing a final output, including its previews and AST sidecars. */
 async function withOutputQueue<T>(root: string, output: string, work: () => Promise<T>): Promise<T> {
-  const key = `output:${realPathOfNearestExisting(resolve(realWorkspaceRoot(root), output))}`;
+  const key = outputQueueKey(root, output);
   const previous = OUTPUT_QUEUES.get(key) ?? Promise.resolve();
   let release!: () => void;
   const current = new Promise<void>((resolvePromise) => { release = resolvePromise; });
@@ -872,6 +939,11 @@ function preparePass(context: RenderContext, document: EditorialDocument): Prepa
       "--creation-timestamp",
       "0",
     ];
+  } else if (needsReportLayout(document.children)) {
+    commands.measure = [
+      "eval", reportLayoutQuery, "--in", typstPath,
+      ...commonArgs.slice(1),
+    ];
   }
   const preview = options.preview !== false;
   if (preview) {
@@ -934,7 +1006,7 @@ async function completeReflowPreviewAsync(context: RenderContext, result: Render
   if (context.options.preview === false) return result;
   const previewStarted = performance.now();
   try {
-    await runTypstAsync(previewCommandArgs(context, result.documentId, result.typstPath), context.tempDir);
+    await runTypstAsync(previewCommandArgs(context, result.documentId, result.typstPath), context.tempDir, context.options.typstSpawn);
   } catch (error) {
     clearDocumentPreviews(context);
     throw error;
@@ -1021,7 +1093,12 @@ function assemblePass(
   const { options, pdfPath, started, reflow } = context;
   let measurementReport: DeckMeasurementReport | undefined;
   let measurementPath: string | undefined;
-  if (execution.measurementStdout !== undefined) {
+  let layoutPath: string | undefined;
+  if (execution.measurementStdout !== undefined && document.mode === "a4") {
+    const layout = reportLayoutSchema.parse({ version: 1, markers: JSON.parse(execution.measurementStdout) });
+    layoutPath = assertWithinWorkspace(context.root, reportLayoutPath(pdfPath), "A4 layout output");
+    writeFileSync(layoutPath, JSON.stringify(layout, null, 2), "utf8");
+  } else if (execution.measurementStdout !== undefined) {
     measurementReport = normalizeDeckMeasurements(JSON.parse(execution.measurementStdout), execution.timings.measurementDurationMs);
     const expectedSlides = splitDeckSlides(document);
     const validSequence = options.deckSlide === undefined
@@ -1069,6 +1146,7 @@ function assemblePass(
     measurementDurationMs: measurementReport?.measurementDurationMs ?? 0,
     reassembleDurationMs: 0,
     measurementPath,
+    ...(layoutPath ? { reportLayoutPath: layoutPath, reportLayoutDurationMs: execution.timings.measurementDurationMs } : {}),
     measurementTypstPath: measurementReport ? prepared.measurementTypstPath : undefined,
 
     deckMeasurements: measurementReport?.slides,
@@ -1106,7 +1184,7 @@ export async function replaceDeckSlide(
   const slides = splitDeckSlides(document);
   const fallback = async (reason: HotPatchFallbackReason): Promise<RenderResult> => {
     // Falls back to a full deck render; the async path keeps measurement and compilation overlapped.
-    const rendered = await renderPassAsync(document, { ...options, root, output: pdfPath }, false);
+    const rendered = await renderThenPublish(document, root, { ...options, output: pdfPath });
     return {
       ...rendered,
       durationMs: Math.round(performance.now() - started),
@@ -1126,7 +1204,7 @@ export async function replaceDeckSlide(
   const layoutDrift = !existingLayouts
     || existingLayouts.length !== plannedLayouts.length
     || plannedLayouts.some((layout, index) => index !== slideNumber - 1 && existingLayouts[index] !== layout);
-  if (layoutDrift) return await fallback("layout-drift");
+  if (!existingMeasurements || layoutDrift) return await fallback("layout-drift");
 
   const taskId = newRenderTaskId(document, { ...options, output: pdfPath, deckSlide: slideNumber });
   const singlePdfPath = assertWithinWorkspace(root, resolve(root, ".editorial/tmp", taskId, `${document.id}-slide-${slideNumber}-hot.pdf`), "hot-patch output");
@@ -1158,38 +1236,31 @@ export async function replaceDeckSlide(
   original.removePage(slideNumber - 1);
   original.insertPage(slideNumber - 1, page);
   const mergedBytes = await original.save(FAST_PDF_SAVE);
-  writeFileSync(assertWithinWorkspace(root, pdfPath, "output"), mergedBytes);
+  const stagedPdf = resolve(dirname(singlePdfPath), "merged.pdf");
+  writeFileSync(stagedPdf, mergedBytes);
   const reassembleDurationMs = Math.round(performance.now() - reassembleStarted);
 
-  const astPath = assertWithinWorkspace(root, `${pdfPath}.ast.json`, "AST output");
-  writeFileSync(astPath, JSON.stringify(document, null, 2), "utf8");
-  let deckMeasurements = rendered.deckMeasurements;
-  if (deckMeasurements?.length) {
-    const replacementReport: DeckMeasurementReport = {
-      version: 1,
-      source: "typst-context-measure",
-      protocol: "eval",
-      unit: "pt",
-      minWhitespaceRatio: 0.45,
-      measurementDurationMs: rendered.measurementDurationMs,
-      slides: deckMeasurements,
-    };
-    const mergedMeasurements = existingMeasurements
-      ? mergeDeckMeasurementReports(existingMeasurements, replacementReport)
-      : mergeDeckMeasurements(pdfPath, replacementReport);
-    writeDeckMeasurements(assertWithinWorkspace(root, pdfPath, "output"), mergedMeasurements);
-    deckMeasurements = mergedMeasurements.slides;
-  }
-  const previewPaths: string[] = [];
+  const astPath = `${pdfPath}.ast.json`;
+  const stagedAst = `${stagedPdf}.ast.json`;
+  writeFileSync(stagedAst, JSON.stringify(document, null, 2), "utf8");
+  if (!targetMeasurement) throw new Error(`Slide ${slideNumber} has no physical measurement`);
+  const replacementReport: DeckMeasurementReport = {
+    ...existingMeasurements,
+    measurementDurationMs: rendered.measurementDurationMs,
+    slides: [targetMeasurement],
+  };
+  const mergedMeasurements = mergeDeckMeasurementReports(existingMeasurements, replacementReport);
+  const stagedMeasurement = writeDeckMeasurements(singlePdfPath, mergedMeasurements);
   const previewId = outputPreviewHash(pdfPath);
-  const pagePreviewPath = assertWithinWorkspace(root, resolve(dirname(pdfPath), `${document.id}-${previewId}-page-${slideNumber}.png`), "preview output");
-  if (rendered.previewPaths[0]) {
-    copyFileSync(rendered.previewPaths[0], pagePreviewPath);
-    previewPaths.push(pagePreviewPath);
-  } else if (existsSync(pagePreviewPath)) {
-    // Without a fresh PNG the replaced page's old preview would keep showing the previous slide.
-    unlinkSync(pagePreviewPath);
-  }
+  const pagePreviewPath = resolve(dirname(pdfPath), `${document.id}-${previewId}-page-${slideNumber}.png`);
+  const stagedPreview = rendered.previewPaths[0];
+  // A no-preview replacement removes only the superseded page's old PNG.
+  publishOutputChanges(root, resolve(dirname(singlePdfPath), "previous"), [
+    { target: pagePreviewPath, staged: stagedPreview },
+    { target: astPath, staged: stagedAst },
+    { target: measurementPath, staged: stagedMeasurement },
+    { target: pdfPath, staged: stagedPdf },
+  ]);
 
   return {
     ...rendered,
@@ -1197,11 +1268,11 @@ export async function replaceDeckSlide(
     renderedDocument: document,
     pdfPath,
     astPath,
-    previewPaths,
+    previewPaths: stagedPreview ? [pagePreviewPath] : [],
     pageCount,
     bytes: mergedBytes.byteLength,
-    deckMeasurements,
-    measurementPath: deckMeasurements?.length ? deckMeasurementsPath(pdfPath) : rendered.measurementPath,
+    deckMeasurements: mergedMeasurements.slides,
+    measurementPath,
     hotPatch: { applied: true },
     reassembleDurationMs,
     durationMs: Math.round(performance.now() - started),

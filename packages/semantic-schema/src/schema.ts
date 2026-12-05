@@ -19,6 +19,7 @@ export const inlineRunSchema = z.discriminatedUnion("type", [
     src: z.string(),
     alt: z.string().default(""),
     width: z.string().optional(),
+    href: z.string().optional(),
   }),
 ]);
 

@@ -1,0 +1,35 @@
+{
+  "cases": [
+    {
+      "id": "report",
+      "mode": "a4",
+      "path": "../../examples/report.md"
+    },
+    {
+      "id": "advanced-spread",
+      "mode": "a4",
+      "path": "../../examples/advanced.md"
+    },
+    {
+      "id": "consecutive-long-notes",
+      "mode": "a4",
+      "path": "../../examples/marginalia.md"
+    },
+    {
+      "id": "cross-page-table",
+      "mode": "a4",
+      "path": "cross-page-table.md"
+    },
+    {
+      "id": "low-resolution-image",
+      "mode": "a4",
+      "path": "low-resolution-image.md",
+      "assetRoot": ".",
+      "expectedDirectPass": false,
+      "expectedDiagnostic": {
+        "idPrefix": "image-",
+        "page": 2
+      }
+    }
+  ]
+}

@@ -24,3 +24,5 @@ export { DECK_MIN_WHITESPACE_RATIO, deckMeasurementsPath } from "./measure.ts";
 export { reflowDeckDocument } from "./deck-reflow.ts";
 export type { DeckReflowChange, DeckReflowResult } from "./deck-reflow.ts";
 export type { DeckMeasurementReport, DeckSlideMeasurement } from "./measure.ts";
+
+export { needsReportLayout, reportLayoutPath, reportLayoutSchema, reportLayoutTargets, type ReportLayout } from "./report-layout.ts";

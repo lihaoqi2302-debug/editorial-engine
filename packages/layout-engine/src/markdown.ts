@@ -198,6 +198,25 @@ function findClosingIndex(tokens: MdToken[], start: number, closeType: string): 
   return -1;
 }
 
+function wrapInlineText(
+  runs: InlineRun[],
+  content: InlineRun[],
+  textRun: (text: string) => InlineRun,
+  imageRun: (image: Extract<InlineRun, { type: "image" }>) => InlineRun = (image) => image,
+): void {
+  let text = "";
+  for (const run of content) {
+    if (run.type === "image") {
+      if (text) appendRun(runs, textRun(text));
+      appendRun(runs, imageRun(run));
+      text = "";
+    } else {
+      text += run.text;
+    }
+  }
+  if (text || content.length === 0) appendRun(runs, textRun(text));
+}
+
 function inlineRuns(tokens: MdToken[] | null, line?: number): InlineRun[] {
   if (!tokens?.length) return [];
   const runs: InlineRun[] = [];
@@ -240,8 +259,8 @@ function inlineRuns(tokens: MdToken[] | null, line?: number): InlineRun[] {
           break;
         }
         const inner = inlineRuns(tokens.slice(index + 1, end), line);
-        const text = textFromRuns(inner);
-        appendRun(runs, { type: token.type === "strong_open" ? "strong" : "emphasis", text });
+        const type = token.type === "strong_open" ? "strong" : "emphasis";
+        wrapInlineText(runs, inner, (text) => ({ type, text }));
         index = end;
         break;
       }
@@ -252,11 +271,8 @@ function inlineRuns(tokens: MdToken[] | null, line?: number): InlineRun[] {
           break;
         }
         const inner = inlineRuns(tokens.slice(index + 1, end), line);
-        appendRun(runs, {
-          type: "link",
-          text: textFromRuns(inner),
-          href: String(token.attrGet("href") ?? ""),
-        });
+        const href = String(token.attrGet("href") ?? "");
+        wrapInlineText(runs, inner, (text) => ({ type: "link", text, href }), (image) => ({ ...image, href }));
         index = end;
         break;
       }

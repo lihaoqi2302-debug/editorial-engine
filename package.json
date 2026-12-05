@@ -13,6 +13,7 @@
     "critic": "node --experimental-strip-types packages/critic/src/cli.ts",
     "mcp": "node --experimental-strip-types packages/mcp-server/src/server.ts",
     "quality": "node --experimental-strip-types packages/critic/src/acceptance.ts --manifest benchmarks/quality-corpus/manifest.json --output benchmarks/quality-corpus/output",
+    "quality:a4": "node --experimental-strip-types packages/critic/src/acceptance.ts --manifest benchmarks/a4-quality-corpus/manifest.json --output .editorial/quality-a4",
     "bench": "node --experimental-strip-types packages/layout-engine/src/benchmark.ts --warmup 1 --iterations 3 --json benchmarks/performance-report.json",
     "pixel-check": "node --experimental-strip-types packages/layout-engine/src/pixel-check.ts",
     "test": "node --experimental-strip-types --test packages/charts/test/*.test.ts packages/layout-engine/test/*.test.ts packages/hot-patch/test/*.test.ts packages/critic/test/*.test.ts packages/mcp-server/test/*.test.ts",

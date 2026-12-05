@@ -20,8 +20,12 @@ import {
   type DeckSlideMeasurement,
 } from "@editorial/layout-engine";
 
+import { checkA4Layout, imagePageKey, type A4LayoutChecks } from "./a4.ts";
+
 export interface CriticCheck {
   id: string;
+  nodeId?: string;
+  page?: number;
   status: "pass" | "warn" | "error" | "info";
   message: string;
 }
@@ -55,6 +59,7 @@ export interface CriticReport {
       measurementDurationMs?: number;
     };
     slideMeasurements: DeckSlideMeasurement[];
+    a4Layout?: A4LayoutChecks;
     images: number;
     pageCount?: number;
     pdfBytes?: number;
@@ -123,7 +128,7 @@ function imageInfo(path: string): ImageInfo {
 function collectImages(node: EditorialNode, images: Array<{ src: string; width?: string; nodeId: string }>): void {
   const pushRuns = (runs: InlineRun[]) => {
     for (const run of runs) {
-      if (run.type === "image") images.push({ src: run.src, width: run.width, nodeId: node.id });
+      if (run.type === "image") images.push({ src: run.src, width: run.width ?? "80%", nodeId: node.id });
     }
   };
   switch (node.type) {
@@ -157,6 +162,7 @@ function collectImages(node: EditorialNode, images: Array<{ src: string; width?:
     case "cross-grid":
       for (const cell of node.cells) {
         if (cell.kind === "image") images.push({ src: cell.src, width: "50%", nodeId: node.id });
+        else pushRuns(cell.body);
       }
       break;
     case "marginalia":
@@ -257,6 +263,7 @@ export function criticDocument(document: EditorialDocument, options: CriticOptio
     }
   }
 
+  const a4 = document.mode === "a4" ? checkA4Layout(document, options.pdfPath, errors) : undefined;
   const images: Array<{ src: string; width?: string; nodeId: string }> = [];
   for (const node of document.children) collectImages(node, images);
   for (const image of images) {
@@ -277,7 +284,14 @@ export function criticDocument(document: EditorialDocument, options: CriticOptio
       const info = imageInfo(path);
       const widthInches = imageWidthInches(image.width, contentWidthInches);
       const dpi = info.width / widthInches;
-      if (dpi < 200) errors.push({ id: `image-${image.nodeId}`, status: "error", message: `图像 ${image.src} 有效分辨率 ${dpi.toFixed(0)} DPI 低于 200` });
+      if (dpi < 200) {
+        const page = a4?.imagePages.get(imagePageKey(image.nodeId, image.src)) ?? a4?.imagePages.get(image.nodeId);
+        const location = page ? `第 ${page} 页 ` : "";
+        errors.push({
+          id: `image-${image.nodeId}`, nodeId: image.nodeId, page, status: "error",
+          message: `${location}图像 ${image.src} 有效分辨率 ${dpi.toFixed(0)} DPI 低于 200`,
+        });
+      }
       else add(`image-${image.nodeId}`, "pass", `图像 ${image.src} 有效分辨率 ${dpi.toFixed(0)} DPI`);
       if (Math.max(info.width, info.height) < 1600) warnings.push({ id: `image-size-${image.nodeId}`, status: "warn", message: `图像 ${image.src} 长边 ${Math.max(info.width, info.height)} px 低于 1600 px` });
     } catch (error) {
@@ -403,6 +417,7 @@ export function criticDocument(document: EditorialDocument, options: CriticOptio
         measurementDurationMs: deckMeasurementReport?.measurementDurationMs,
       },
       slideMeasurements,
+      ...(a4 ? { a4Layout: a4.metrics } : {}),
       images: images.length,
       pageCount,
       pdfBytes,

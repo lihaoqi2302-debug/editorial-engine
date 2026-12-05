@@ -48,6 +48,7 @@ npm run render:all
 npm run critic -- --ast dist/deck.pdf.ast.json --pdf dist/deck.pdf --asset-root examples --output dist/deck.critic.json
 npm run critic -- --ast dist/report.pdf.ast.json --pdf dist/report.pdf --asset-root examples --output dist/report.critic.json
 npm run quality
+npm run quality:a4
 npm test
 npm run typecheck
 npm run bench
@@ -57,6 +58,7 @@ npm run pixel-check -- benchmarks/platforms/windows-latest/manifest.json --root 
 
 - `critic`：`--ast` 必填；`--pdf` 用于页数、字节与 Deck 测量 sidecar；`--output` 默认 `<ast>.critic.json`；`status=fail` 时进程退出码为 1。
 - `quality`：25 例固定语料（2026-12-05 实测 25/25 直出、0 error、15 warning、0 预期不符；warning 全部是留白/密度提示，其中 8 条属于第 25 例 `25-auto-split`），报告写入 `benchmarks/quality-corpus/output/quality-report.json`。
+- `quality:a4`：验证高级图文跨页、长边注、跨页三线表和低 DPI 反例。带可测项目的 A4 出图旁生成 `<pdf>.layout.json`，供 critic 报告页码与节点。
 - `bench`：20 页 A4/Deck 加第 10 页热替换，写 `benchmarks/performance-report.json`（会覆盖该文件）。异步路径下 `compileDurationMs` 与 `measurementDurationMs` 分别记录各自命令耗时，两者之和大于墙钟 `durationMs` 是并发执行的证据，不是统计错误。预览默认关闭，页面 PNG 另走一次导出。
 - `pixel-check`：记录产物清单或对比两份清单/目录；单输入输出 `not-run`（空清单是 `incomplete`），双输入才可能 `passed`。PNG 用内置解码器算像素指标（默认 `pixelMatchRate ≥ 0.995` 且 `maxChannelDifference ≤ 8`，判定使用未舍入比例），PDF 只比字节哈希。详见 `benchmarks/platforms/README.md`。
 - 测试数量与性能数字不在本文件里维护：以 `npm test` 的实际输出、`HANDOFF.md` 和 `benchmarks/performance-report.json` 为准。测试与基准都是本机、本进程数据，不构成跨平台性能承诺。
@@ -113,7 +115,7 @@ npm run pixel-check -- benchmarks/platforms/windows-latest/manifest.json --root 
 - 分数只覆盖确定性结构：`score = 100 - 20×errors - 5×warnings`，`scoreScope` 固定为 `deterministic-structure`。
 - 确定性质检的 `publicationReady` 恒为 `false`，`visualReview.status` 恒为 `not-run`。
 - 只有 MCP 在 VLM 已配置、`enable_vlm=true` 且复核成功时才可能改写 `visualReview` / `publicationReady`；覆盖全部页面时为 `complete`，只覆盖部分页面时为 `partial` 且不能出版就绪。默认环境没有 VLM，因此不要宣称"可出版"。
-- Deck 缺少测量 sidecar 会记 `deck-measurement` error；A4 的 `physicalMeasurement.status` 为 `not-run` 属正常。
+- Deck 缺少测量 sidecar 会记 `deck-measurement` error。A4 读 `metrics.a4Layout`，Deck 的 `physicalMeasurement` 字段在 A4 中仍是 `not-run`。
 
 ## 排错
 

@@ -387,3 +387,23 @@ test("applyVlmReview rejects forged or invalid full-coverage claims", () => {
     assert.equal(invalid.publicationReady, false);
   }
 });
+
+test("A4 reports the overflowing feature pane by page and node", async (t) => {
+  const root = findProjectRoot();
+  const output = resolve(root, ".editorial", "a4-critic-overflow.pdf");
+  t.after(() => {
+    for (const file of [output, `${output}.ast.json`, `${output}.layout.json`]) rmSync(file, { force: true });
+  });
+  const spread = {
+    type: "feature-spread", kicker: "Case", title: "Title",
+    body: [{ type: "text", text: "short text ".repeat(180) }],
+    height: "60mm",
+    continuation: [{ type: "text", text: "Short continuation" }],
+    image: { src: "assets/architecture.svg" },
+  };
+  const rendered = await renderMarkdownAsync(`\`\`\`layout\n${JSON.stringify(spread)}\n\`\`\``,
+    {}, { root, output, assetRoot: resolve(root, "examples"), preview: false });
+  const report = criticDocument(rendered.renderedDocument, { root, pdfPath: rendered.pdfPath, assetRoot: resolve(root, "examples") });
+  assert.ok(report.errors.some((issue) => issue.id.startsWith("a4-feature-overflow") && issue.page === 2
+    && issue.nodeId === rendered.renderedDocument.children[0].id));
+});
