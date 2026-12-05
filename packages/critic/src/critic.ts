@@ -2,10 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
   documentText,
-  marginaliaBodyText,
-  textFromRuns,
+  listItemBlocks,
+  listItemRuns,
+  nodeText,
   type EditorialDocument,
   type EditorialNode,
+  type InlineRun,
 } from "@editorial/semantic-schema";
 import { editorialModes, editorialThemes } from "@editorial/tokens";
 import {
@@ -117,55 +119,56 @@ function imageInfo(path: string): ImageInfo {
   throw new Error(`Unsupported raster format: ${extension}`);
 }
 
-function nodeText(node: EditorialNode): string {
+/** Every image of a block, including inline images and those nested in list items. */
+function collectImages(node: EditorialNode, images: Array<{ src: string; width?: string; nodeId: string }>): void {
+  const pushRuns = (runs: InlineRun[]) => {
+    for (const run of runs) {
+      if (run.type === "image") images.push({ src: run.src, width: run.width, nodeId: node.id });
+    }
+  };
   switch (node.type) {
+    case "image":
+      images.push({ src: node.src, width: node.width, nodeId: node.id });
+      break;
     case "heading":
     case "paragraph":
     case "quote":
-      return textFromRuns(node.runs);
-    case "list":
-      return node.items.map(textFromRuns).join("\n");
     case "callout":
-      return `${node.title}\n${textFromRuns(node.runs)}`;
-    case "code":
-      return node.text;
-    case "table":
-      return [...node.headers, ...node.rows.flat()].join("\n");
-    case "image":
-      return `${node.alt}\n${node.caption ?? ""}`;
+      pushRuns(node.runs);
+      break;
+    case "list":
+      for (const item of node.items) {
+        pushRuns(listItemRuns(item));
+        for (const block of listItemBlocks(item)) collectImages(block, images);
+      }
+      break;
     case "advanced-image":
-      return `${node.alt}\n${node.caption ?? ""}`;
+      images.push({ src: node.src, width: node.width ?? "100%", nodeId: node.id });
+      break;
     case "feature-spread":
-      return [
-        node.kicker,
-        node.title,
-        textFromRuns(node.body),
-        node.continuationTitle ?? "",
-        node.continuation ? textFromRuns(node.continuation) : "",
-        node.image.alt,
-        node.image.caption ?? "",
-      ].filter(Boolean).join("\n");
+      images.push({ src: node.image.src, width: `${(node.imageRatio ?? 0.58) * 100}%`, nodeId: node.id });
+      pushRuns(node.body);
+      if (node.continuation) pushRuns(node.continuation);
+      break;
     case "thesis-page":
-      return [
-        textFromRuns(node.statement),
-        node.kicker ?? "",
-        node.title ?? "",
-        node.support ? textFromRuns(node.support) : "",
-        node.attribution ?? "",
-        node.number ?? "",
-      ].filter(Boolean).join("\n");
+      pushRuns(node.statement);
+      if (node.support) pushRuns(node.support);
+      break;
     case "cross-grid":
-      return node.cells
-        .map((cell) => cell.kind === "article"
-          ? `${cell.label}\n${cell.title}\n${textFromRuns(cell.body)}`
-          : `${cell.alt}\n${cell.caption ?? ""}`)
-        .join("\n");
+      for (const cell of node.cells) {
+        if (cell.kind === "image") images.push({ src: cell.src, width: "50%", nodeId: node.id });
+      }
+      break;
     case "marginalia":
-      return [node.label ?? "", marginaliaBodyText(node.body), textFromRuns(node.note)].filter(Boolean).join("\n");
-    case "diagram":
-      return `${node.title ?? ""}\n${node.caption ?? ""}\n${(node.nodes ?? []).join("\n")}`;
+      for (const block of node.body) {
+        if (block.type === "image") images.push({ src: block.src, width: block.width, nodeId: node.id });
+        else if (block.type === "paragraph") pushRuns(block.runs);
+        else if (block.type === "list") for (const item of block.items) pushRuns(item);
+      }
+      pushRuns(node.note);
+      break;
     default:
-      return "";
+      break;
   }
 }
 
@@ -255,56 +258,7 @@ export function criticDocument(document: EditorialDocument, options: CriticOptio
   }
 
   const images: Array<{ src: string; width?: string; nodeId: string }> = [];
-  for (const node of document.children) {
-    if (node.type === "image") images.push({ src: node.src, width: node.width, nodeId: node.id });
-    if (node.type === "paragraph" || node.type === "quote" || node.type === "callout") {
-      for (const run of node.runs) {
-        if (run.type === "image") images.push({ src: run.src, width: run.width, nodeId: node.id });
-      }
-    }
-    if (node.type === "advanced-image") {
-      images.push({ src: node.src, width: node.width ?? "100%", nodeId: node.id });
-    }
-    if (node.type === "feature-spread") {
-      images.push({ src: node.image.src, width: `${(node.imageRatio ?? 0.58) * 100}%`, nodeId: node.id });
-      for (const runs of [node.body, node.continuation ?? []]) {
-        for (const run of runs) {
-          if (run.type === "image") images.push({ src: run.src, width: run.width, nodeId: node.id });
-        }
-      }
-    }
-    if (node.type === "thesis-page") {
-      for (const runs of [node.statement, node.support ?? []]) {
-        for (const run of runs) {
-          if (run.type === "image") images.push({ src: run.src, width: run.width, nodeId: node.id });
-        }
-      }
-    }
-    if (node.type === "cross-grid") {
-      for (const cell of node.cells) {
-        if (cell.kind === "image") images.push({ src: cell.src, width: "50%", nodeId: node.id });
-      }
-    }
-    if (node.type === "marginalia") {
-      for (const block of node.body) {
-        if (block.type === "image") {
-          images.push({ src: block.src, width: block.width, nodeId: node.id });
-          continue;
-        }
-        if (block.type === "paragraph" || block.type === "list") {
-          const runGroups = block.type === "paragraph" ? [block.runs] : block.items;
-          for (const runs of runGroups) {
-            for (const run of runs) {
-              if (run.type === "image") images.push({ src: run.src, width: run.width, nodeId: node.id });
-            }
-          }
-        }
-      }
-      for (const run of node.note) {
-        if (run.type === "image") images.push({ src: run.src, width: run.width, nodeId: node.id });
-      }
-    }
-  }
+  for (const node of document.children) collectImages(node, images);
   for (const image of images) {
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(image.src)) {
       errors.push({ id: `image-${image.nodeId}`, status: "error", message: `离线管线拒绝远程图像: ${image.src}` });
