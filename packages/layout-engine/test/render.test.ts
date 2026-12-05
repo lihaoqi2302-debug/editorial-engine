@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { textFromRuns } from "@editorial/semantic-schema";
 import {
@@ -16,8 +16,9 @@ import {
 import { parseMarkdown } from "../src/markdown.ts";
 import { decodePng } from "../src/png.ts";
 
+/** `<document id>-<hash of the output file name>-page-<n>.png`, next to the output. */
 function expectedPreviewPath(output: string, documentId: string, page: number): string {
-  const suffix = createHash("sha256").update(output).digest("hex").slice(0, 12);
+  const suffix = createHash("sha256").update(basename(output)).digest("hex").slice(0, 12);
   return resolve(dirname(output), `${documentId}-${suffix}-page-${page}.png`);
 }
 
@@ -277,6 +278,10 @@ test("deck render writes one PNG preview per page after the reflow loop converge
       assert.ok(existsSync(previewPath), `missing preview for page ${page}: ${previewPath}`);
       assert.ok(statSync(previewPath).size > 0, `empty preview for page ${page}`);
     }
+    // The names depend on the output file name only. The same render at another checkout path
+    // (another platform) therefore produces the same names, and the two manifests can be paired.
+    const elsewhere = expectedPreviewPath(resolve(dirname(options.output), "other-place", "preview-deck-sync.pdf"), "preview-deck-sync", 1);
+    assert.equal(basename(elsewhere), basename(previews[0]!));
     assert.ok(result.previewDurationMs > 0, `expected a real preview duration, got ${result.previewDurationMs}`);
     assert.ok(result.previewDurationMs <= result.durationMs);
 
@@ -416,6 +421,20 @@ test("a render owns every preview of its output, whichever document id wrote the
     assert.equal(existsSync(expectedPreviewPath(output, "preview-owner-second", page)), false);
   }
   assert.equal(existsSync(other.previewPaths[0]), true, "another output keeps its previews");
+
+  // A preview whose hash belongs to no PDF in the directory (its PDF was renamed or deleted,
+  // or it was written under an earlier naming scheme) is an orphan: the next render sweeps it.
+  const orphan = resolve(root, ".editorial/test-output/preview-owner-orphan-0123456789ab-page-1.png");
+  // A ninth page of the neighbour's naming scheme is not this render's to remove, orphan or not:
+  // it only names pages of its own output.
+  const neighboursPreview = expectedPreviewPath(neighbour, "preview-owner-neighbour", 9);
+  writeFileSync(orphan, "stale");
+  writeFileSync(neighboursPreview, "another page of the neighbour");
+  const fourth = render("## 一页\n\n改\n\n## 二页\n\n乙\n\n## 三页\n\n丙", "preview-owner-second", true);
+  assert.equal(fourth.previewPaths.length, 3);
+  assert.equal(existsSync(orphan), false, "a preview without a PDF is swept");
+  assert.equal(existsSync(neighboursPreview), true, "a preview of a PDF that still exists is not this render's to remove");
+  unlinkSync(neighboursPreview);
   cleanupPreviewArtifacts(other);
 });
 

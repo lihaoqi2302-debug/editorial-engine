@@ -1,8 +1,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { PDFDocument, ParseSpeeds } from "pdf-lib";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { renderDeckFlowSvg, renderDiagramSvg, renderFlowSvg, type Diagram } from "@editorial/charts";
@@ -366,16 +366,27 @@ function collectPreviewPaths(pdfPath: string, documentId: string, pageCount: num
   return paths;
 }
 
-/** Hash segment shared by every preview name of one output; see `previewId` in `createRenderContext`. */
+/**
+ * Hash segment shared by every preview name of one output; see `previewId` in `createRenderContext`.
+ *
+ * It is derived from the output's file name, not from its absolute path. Previews sit next to
+ * their PDF, so within one directory the file name alone tells outputs apart. Hashing the
+ * absolute path made the same render produce differently named PNGs on two machines (or at two
+ * checkout paths), so the manifests of the cross-platform pixel comparison could never be paired.
+ */
 function outputPreviewHash(pdfPath: string): string {
-  return createHash("sha256").update(pdfPath).digest("hex").slice(0, 12);
+  return createHash("sha256").update(basename(pdfPath)).digest("hex").slice(0, 12);
 }
 
 /**
  * Visits the preview files of one output, `<document id>-<output hash>-page-<n>.png`, whichever
- * document id wrote them. A document id is a content hash by default, so an edit alone renames
- * every preview, and the previous names would otherwise outlive the PDF they depict. Files kept
- * are those of `keep.documentId` up to `keep.maxPage`; every other preview of the output is stale.
+ * document id wrote them, and the orphans of its directory. A document id is a content hash by
+ * default, so an edit alone renames every preview, and the previous names would otherwise outlive
+ * the PDF they depict. Files kept are those of `keep.documentId` up to `keep.maxPage`; every
+ * other preview of the output is stale.
+ *
+ * A preview whose hash segment belongs to no PDF in the directory is stale as well: its PDF
+ * was renamed or deleted, or it was written under an earlier naming scheme.
  */
 function forEachOutputPreview(
   pdfPath: string,
@@ -384,11 +395,18 @@ function forEachOutputPreview(
 ): void {
   const directory = dirname(pdfPath);
   if (!existsSync(directory)) return;
-  const pattern = new RegExp(`^(.+)-${outputPreviewHash(pdfPath)}-page-(\\d+)\\.png$`);
-  for (const name of readdirSync(directory)) {
+  const names = readdirSync(directory);
+  const current = outputPreviewHash(pdfPath);
+  const live = new Set(names.filter((name) => name.toLowerCase().endsWith(".pdf")).map((name) => outputPreviewHash(resolve(directory, name))));
+  const pattern = /^(.+)-([0-9a-f]{12})-page-(\d+)\.png$/;
+  for (const name of names) {
     const match = pattern.exec(name);
     if (!match) continue;
-    if (keep && match[1] === keep.documentId && Number(match[2]) <= keep.maxPage) continue;
+    if (match[2] === current) {
+      if (keep && match[1] === keep.documentId && Number(match[3]) <= keep.maxPage) continue;
+    } else if (live.has(match[2])) {
+      continue;
+    }
     remove(resolve(directory, name));
   }
 }
@@ -578,6 +596,53 @@ function newRenderTaskId(document: EditorialDocument, options: RenderOptions): s
   return createHash("sha256").update(scope).digest("hex").slice(0, 20);
 }
 
+/**
+ * A render leaves its Typst source behind so that a failure can be read back through
+ * `typstPath`. Without a limit the two task directories would grow with every call and every
+ * reflow pass, so a new task directory removes the ones last changed longer ago than this. A
+ * render takes seconds; nothing still in use is a day old.
+ */
+export const TASK_DIRECTORY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const TASK_DIRECTORY_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+const TASK_DIRECTORIES = [".editorial/tmp", ".editorial/assets"] as const;
+const TASK_ID_PATTERN = /^[0-9a-f]{20}$/;
+const TASK_DIRECTORY_SWEEPS = new Map<string, number>();
+
+/**
+ * Removes the expired task directories under `root` and returns how many were removed. Only a
+ * real directory named like a task id is a candidate: loose files, other names and links are
+ * left alone, and so is a parent that resolves outside the workspace. Removal is best effort; a
+ * directory that cannot be removed now is left for a later sweep.
+ */
+export function sweepTaskDirectories(root: string, now = Date.now(), maxAgeMs = TASK_DIRECTORY_MAX_AGE_MS): number {
+  let removed = 0;
+  for (const name of TASK_DIRECTORIES) {
+    const parent = resolve(root, name);
+    try {
+      if (!existsSync(parent)) continue;
+      assertWithinWorkspace(root, parent, "task directory root");
+      for (const entry of readdirSync(parent, { withFileTypes: true })) {
+        // A link is never `isDirectory()`, so this scan follows nothing and only stats a real
+        // task directory. One real-path check right before the removal catches a directory that
+        // was replaced by a link between the two calls; that check is only paid for what goes.
+        if (!TASK_ID_PATTERN.test(entry.name) || !entry.isDirectory()) continue;
+        const directory = resolve(parent, entry.name);
+        try {
+          if (now - statSync(directory).mtimeMs <= maxAgeMs) continue;
+          assertWithinWorkspace(root, directory, "task directory");
+          rmSync(directory, { recursive: true, force: true });
+          removed += 1;
+        } catch {
+          // In use by another render, or not removable right now: the next sweep tries again.
+        }
+      }
+    } catch {
+      // No task directory root here, or it sits outside the workspace: nothing to sweep.
+    }
+  }
+  return removed;
+}
+
 /** A per-call source namespace prevents independent tasks with the same document id from mixing. */
 function taskSourceId(context: RenderContext, document: EditorialDocument): string {
   // Preserve public per-document source names for full renders. A single-slide probe
@@ -617,6 +682,13 @@ function createRenderContext(documentInput: EditorialDocument, options: RenderOp
   // Recheck after mkdir: the operation must not have traversed a newly installed link.
   assertWithinWorkspace(root, tempDir, "temporary directory");
   assertWithinWorkspace(root, generatedDir, "generated assets directory");
+  // The new directories above are fresh, so they are never a candidate. Reflow re-enters this
+  // function several times per render, hence the interval.
+  const sweptAt = TASK_DIRECTORY_SWEEPS.get(root);
+  if (sweptAt === undefined || started - sweptAt >= TASK_DIRECTORY_SWEEP_INTERVAL_MS) {
+    TASK_DIRECTORY_SWEEPS.set(root, started);
+    sweepTaskDirectories(root);
+  }
   // The output may not exist yet, so the check resolves its nearest existing ancestor: that is what
   // catches `.editorial/tmp/<junction>/out.pdf`. Validate before mkdir so nothing is created outside.
   const pdfPath = assertWithinWorkspace(root, resolve(options.output ?? resolve(root, "dist", `${document.id}.pdf`)), "output");

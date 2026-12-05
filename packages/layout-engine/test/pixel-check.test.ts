@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
 import { findProjectRoot, renderMarkdown } from "../src/index.ts";
 import { compareManifests, createManifest, loadManifest, notRunComparison, runCli } from "../src/pixel-check.ts";
@@ -15,9 +15,19 @@ type Rgba = Uint8Array;
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
+const fixtures: string[] = [];
+
 function fixture(): string {
-  return mkdtempSync(join(tmpdir(), "editorial-pixel-check-"));
+  const directory = mkdtempSync(join(tmpdir(), "editorial-pixel-check-"));
+  fixtures.push(directory);
+  return directory;
 }
+
+// Every fixture directory is removed once this file's tests are over. They used to stay in the
+// system temp directory for good: dozens per run, thousands after a few weeks.
+after(() => {
+  for (const directory of fixtures) rmSync(directory, { recursive: true, force: true });
+});
 
 function paeth(a: number, b: number, c: number): number {
   const p = a + b - c;

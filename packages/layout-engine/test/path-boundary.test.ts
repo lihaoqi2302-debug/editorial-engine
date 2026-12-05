@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -235,17 +236,20 @@ test("rejects an assetRoot that escapes the workspace through a junction", (t) =
 
 test("document ids cannot traverse source or preview paths", () => {
   const root = findProjectRoot();
+  // A traversal id would land here. The file is only observed, never touched: it sits outside
+  // the workspace, and a same-named file there is not this test's to delete.
   const outside = resolve(root, "..", "editorial-id-escape.typ");
-  rmSync(outside, { force: true });
+  const existedBefore = existsSync(outside);
   for (const id of ["../editorial-id-escape", "../../editorial-id-escape", "nested/id", "C:/editorial-id-escape"]) {
     assert.throws(
       () => renderMarkdown("## 不应写盘", { id, mode: "deck" }, {
         root, output: resolve(root, ".editorial/test-output/id-boundary.pdf"), preview: false,
       }),
-      /Document id|id|Invalid/,
+      /Document id may contain only/,
+      `${JSON.stringify(id)} should be refused by the id rule itself`,
     );
   }
-  assert.equal(existsSync(outside), false);
+  assert.equal(existsSync(outside), existedBefore);
 });
 
 test("fixed temporary and generated directories reject outward junctions", (t) => {
@@ -263,7 +267,16 @@ test("fixed temporary and generated directories reject outward junctions", (t) =
       const outside = mkdtempSync(join(tmpdir(), "editorial-internal-boundary-"));
       mkdirSync(dirname(directory), { recursive: true });
       try {
-        symlinkSync(outside, directory, "junction");
+        // Only the link creation may be impossible on a machine (no privilege); the checks
+        // below are never skipped, so a real boundary failure cannot pass as "skipped".
+        try {
+          symlinkSync(outside, directory, "junction");
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code !== "EPERM" && code !== "EACCES" && code !== "ENOTSUP" && code !== "UNKNOWN") throw error;
+          t.skip(`cannot create internal junction (${code}); boundary test skipped`);
+          continue;
+        }
         assert.throws(
           () => renderMarkdown("## 固定目录边界", { mode: "a4" }, {
             root: fixtureRoot, output: resolve(fixtureRoot, "dist/boundary.pdf"), preview: false,
@@ -271,13 +284,10 @@ test("fixed temporary and generated directories reject outward junctions", (t) =
           /must stay inside the editorial-engine workspace/,
         );
         assert.deepEqual(readdirSync(outside), [], "no internal source or generated asset may escape");
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code === "EPERM" || code === "EACCES" || code === "ENOTSUP" || code === "UNKNOWN") {
-          t.skip(`cannot create internal junction (${code}); boundary test skipped`);
-        } else throw error;
       } finally {
-        if (existsSync(directory)) rmdirSync(directory);
+        // rmdir(2) refuses a symbolic link with ENOTDIR on POSIX: unlink the link itself.
+        if (lstatSync(directory, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(directory);
+        else if (existsSync(directory)) rmdirSync(directory);
         rmSync(outside, { recursive: true, force: true });
       }
     }

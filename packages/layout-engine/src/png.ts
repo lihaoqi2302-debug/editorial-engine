@@ -24,6 +24,12 @@ export interface DecodedPng {
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
 
+/**
+ * Pixel count above which a PNG is refused before anything is allocated or inflated. An A4
+ * page at 300 dpi is 8.7 megapixels; 64 megapixels would already take 256 MB as RGBA.
+ */
+export const PNG_MAX_PIXELS = 64_000_000;
+
 interface Header {
   width: number;
   height: number;
@@ -72,6 +78,8 @@ function parseHeader(data: Uint8Array): Header {
   if (filterMethod !== 0) unsupported(`filter method ${filterMethod}; only method 0 is defined`);
   if (interlace === 1) unsupported("interlaced (Adam7) PNGs");
   if (interlace !== 0) unsupported(`interlace method ${interlace}`);
+  const pixels = width * height;
+  if (pixels > PNG_MAX_PIXELS) unsupported(`${width}x${height} (${pixels} pixels) exceeds the ${PNG_MAX_PIXELS}-pixel limit`);
   return { width, height, colorType, channels: colorType === 6 ? 4 : 3 };
 }
 
@@ -227,11 +235,14 @@ export function decodePng(bytes: Uint8Array): DecodedPng {
   if (idat.length === 0) invalid("missing IDAT chunk");
 
   const compressed = Buffer.concat(idat);
+  // The header fixes the size of the raster, so inflation is capped there. Without the cap a
+  // few kilobytes of deflate data inflate to hundreds of megabytes before being rejected.
+  const expected = (header.width * header.channels + 1) * header.height;
   let inflated: Uint8Array;
   try {
-    inflated = inflateSync(compressed);
+    inflated = inflateSync(compressed, { maxOutputLength: expected });
   } catch (error) {
-    invalid(`IDAT zlib inflate failed: ${error instanceof Error ? error.message : String(error)}`);
+    invalid(`IDAT zlib stream does not decode to the ${expected} bytes the header allows: ${error instanceof Error ? error.message : String(error)}`);
   }
   return {
     width: header.width,
