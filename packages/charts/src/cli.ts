@@ -2,13 +2,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Diagram } from "./index.ts";
-import { renderDiagramSvg, renderFlowSvg } from "./index.ts";
+import { renderDiagramSvg } from "./index.ts";
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const projectRoot = resolve(packageRoot, "../..");
-const examplesOutput = resolve(packageRoot, "examples");
 const assetsOutput = resolve(projectRoot, "examples/assets");
-mkdirSync(examplesOutput, { recursive: true });
 mkdirSync(assetsOutput, { recursive: true });
 
 const diagrams: Record<string, Diagram> = {
@@ -63,14 +61,9 @@ const diagrams: Record<string, Diagram> = {
 const assets = Object.fromEntries(
   Object.entries(diagrams).map(([name, diagram]) => [name, renderDiagramSvg(diagram, name === "steps" ? "swiss" : "paper")]),
 );
+// One copy, in the samples' asset directory. The CLI also used to write a second, identical
+// set under packages/examples, which ended up tracked as stray duplicates.
 for (const [name, content] of Object.entries(assets)) {
-  writeFileSync(resolve(examplesOutput, `${name}.svg`), content, "utf8");
   writeFileSync(resolve(assetsOutput, `${name}.svg`), content, "utf8");
 }
-
-// Preserve the original DAG example and CLI compatibility.
-writeFileSync(resolve(examplesOutput, "pipeline.svg"), renderFlowSvg({
-  nodes: ["Schema", "Typst 编译", "PDF", "逐页预览", "MCP Patch"],
-  edges: [["Schema", "Typst 编译"], ["Typst 编译", "PDF"], ["PDF", "逐页预览"], ["逐页预览", "MCP Patch"]],
-}, "swiss"), "utf8");
 console.log(`Generated ${Object.keys(assets).length} chart assets in ${assetsOutput}`);
