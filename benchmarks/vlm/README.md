@@ -45,8 +45,10 @@ const config = {
   model: process.env.VLM_MODEL!,
   apiKey: process.env.VLM_API_KEY,
 };
-const vlm = (rendered: Awaited<ReturnType<typeof renderMarkdownAsync>>, document: any) =>
-  runVlmCritic(document, rendered.previewPaths, config);
+const vlm = (rendered: Awaited<ReturnType<typeof renderMarkdownAsync>>, document: ReturnType<typeof parseMarkdown>) =>
+  // The gate checks the previews against the page count read from the PDF: they must be one
+  // complete set, numbered and ordered, or no request is made.
+  runVlmCritic(document, rendered.previewPaths, { ...config, expectedPageCount: rendered.pageCount });
 
 const report = await runVlmConvergence({
   corpus,
@@ -101,6 +103,8 @@ console.log(JSON.stringify({ ...report, execution: "real-vlm" }, null, 2));
 | `VLM_MODEL` | 必需；支持图像输入的实际模型名 |
 | `VLM_API_KEY` | 取决于服务；需要鉴权时设置 |
 | `VLM_MAX_PAGES` | 可选；调用方传给 `VlmConfig.maxPages`，默认 12 页 |
+
+这些变量名属于本示例脚本。MCP 服务读取的是带前缀的 `EDITORIAL_VLM_BASE_URL`、`EDITORIAL_VLM_MODEL`、`EDITORIAL_VLM_API_KEY`、`EDITORIAL_VLM_MAX_PAGES`，两者互不通用。无论哪条路径，文档标题都不会进入发给 VLM 的指令。
 
 示例（请替换占位值，不要把密钥写入源码或报告）：
 

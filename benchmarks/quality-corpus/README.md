@@ -23,7 +23,7 @@
 
 `25-auto-split` 是自动拆页（reflow）的固定覆盖：单页放一个约 1800 字的中文长段落，物理测高必然溢出，渲染器需要多轮拆分才能收敛。它用来证明验收评价的是**拆页后的最终文档**——`criticDocument` 的页数、`<pdf>.measurements.json` 的测量页数与 `<pdf>.ast.json` 的逻辑页数三者必须一致。该例当前拆成 4 页、2 轮拆页，`metrics.reflowPasses = 2`、`reflowChanged = true`、`reflowUnresolved = []`；每页约 460 字，因此产生 4 条单页密度警告和 4 条留白警告，均为警告，不影响 `directPass`。acceptance 另有一条 `acceptance-page-mismatch` 护栏：三方页数不一致时直接升级为 error。
 
-最近一次实测（2026-12-05，接手审查轮，25 例全量）结果与首次记录相同：**25/25，100%**，无 VLM，0 个错误，15 条警告，0 个预期不符；25 份 PDF 与 AST 与 2026-12-03 的产物逐字节相同，只有测量 sidecar 的计时字段不同。
+最近一次实测（2026-12-05，全面审查轮，25 例全量）：**25/25，100%**，无 VLM，0 个错误，15 条警告，0 个预期不符。25 份 AST 与 2026-12-03 的产物逐字节相同；PDF 有 22 份逐字节相同，`02-inline-emphasis`、`07-callout-note`、`20-english-code` 三份的字节变了。原因是本轮的渲染修正，语料与阈值没有改动：旧渲染在相邻的行内片段之间插入一个空格，这三例的正文因此出现多余空格（例如 `用 稳定的规则 约束版面`、`The  assetRoot  is  examples .`），修正后消失；`20-english-code` 另受「文档语言传给 Typst」这一修正影响（它声明了 `language: en`）。用上一版源码的副本逐例渲染核对过：只应用相邻片段修正时，02 与 07 变成新哈希，20 变成另一个哈希——它还差语言一项；其余 22 例在两种修正下都不变。测量 sidecar 只有计时字段不同。
 
 首次实测（2026-12-03，25 例全量）为 **25/25，100%**，无 VLM，0 个错误，15 条警告，0 个预期不符。15 条警告全部是留白/密度提示：其中 7 条属原 24 例，8 条属新增的 `25-auto-split`（4 条单页密度、4 条留白），均不影响 `directPass`。警告不掩盖错误，也没有为凑通过而修改语料或放宽阈值。
 
@@ -53,4 +53,4 @@ import { runQualityCorpus } from "./packages/critic/src/acceptance.ts";
 const report = await runQualityCorpus("benchmarks/quality-corpus/manifest.json", ".editorial/quality-corpus");
 ```
 
-完整验收不使用 VLM，也不生成 PNG。单测仅渲染一个临时小 Deck，验证统计结构和测量接入，不重复执行固定语料。
+完整验收不使用 VLM，也不生成 PNG。单测只渲染一个临时小 Deck 和真实语料里的 `25-auto-split` 一例，验证统计结构、测量接入，并核对拆页后的页数三者一致，不重复执行整份固定语料。

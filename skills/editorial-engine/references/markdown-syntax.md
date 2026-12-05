@@ -1,18 +1,19 @@
 # Markdown 语法与 AST 契约
 
-本文件只记录 `packages/layout-engine/src/markdown.ts` 与 `packages/semantic-schema/src/schema.ts` 实际实现的能力。解析器基于 markdown-it 15，`html: false`、`linkify: true`、`typographer: false`、`breaks: false`。
+本文件只记录 `packages/layout-engine/src/markdown.ts` 与 `packages/semantic-schema/src/schema.ts` 实际实现的能力。解析器基于 markdown-it 15，`html: true`（只用来丢弃注释、识别 `<br>`，并拒绝其余原始 HTML）、`linkify: true`、`typographer: false`、`breaks: false`。
 
 ## 解析入口与稳定 ID
 
 - `parseMarkdown(markdown, { id?, mode?, theme?, title?, author? })` 返回 `EditorialDocument`。
-- 文档字段：`id`、`title`、`subtitle`、`author`、`mode`（`a4`/`deck`）、`theme`（`paper`/`swiss`/`dark`）、`language`（默认 `zh`）、`children`。
+- 文档字段：`id`、`title`、`subtitle`、`author`、`mode`（`a4`/`deck`）、`theme`（`paper`/`swiss`/`dark`）、`language`（两或三字母的 ISO 639 码，默认 `zh`，会传给排版器）、`children`。
 - 文档 `id` 缺省为 `doc-<Markdown 的 sha256 前 12 位>`。
-- 节点 ID 为 `<type>-<语义内容 sha256 前 12 位>`，内容相同才加 `-2` 后缀；插入无关内容不会改变已有节点 ID。
-- 首个 H1 会从 `children` 移除，用作标题回退值；它没有节点 ID，无法 Patch。
+- 节点 ID 为 `<type>-<语义内容 sha256 前 12 位>`，内容相同才加 `-2` 后缀；插入无关内容不会改变已有节点 ID。列表项内嵌套的块同样有节点 ID。
+- 控制字符（U+0000–U+001F 中除制表、换行外的字符，以及 U+007F–U+009F）会被拒绝并报告行号：Typst 无法渲染它们，只会把 `\f`、`\u0007` 这样的转义印成可见文字。
+- 文档开头的 H1 是标题的回退来源，见「标题」。
 
 ## Front matter
 
-文件第一行必须是 `---`，结束行也是 `---`。只解析 `key: value` 形式的字符串。
+文件第一行必须是 `---`。结束行是单独的 `---`、`...` 或三个以上连字符。只解析 `key: value` 形式的字符串。
 
 ```markdown
 ---
@@ -25,25 +26,31 @@ language: zh
 ---
 ```
 
-- `mode` 只能是 `a4` 或 `deck`；`theme` 只能是 `paper`、`swiss`、`dark`。
+- `mode` 只能是 `a4` 或 `deck`；`theme` 只能是 `paper`、`swiss`、`dark`；`language` 必须是 ISO 639 码（`zh-CN` 这样的区域标记会取主语言 `zh`，`english` 会报错）。
 - 未知键会被忽略；值两端的单/双引号会被去掉。
-- 标题优先级：解析参数 `title` > front matter `title` > 首个 H1 > `未命名文档`。
+- 空的 `title:` 不算标题，会落到下一级来源。
+- 标题优先级：解析参数 `title` > front matter `title` > 开头的 H1 > `未命名文档`。
+- front matter 的第一行非空内容必须是 `键: 值`。正文如果恰好以 `---` 开头、后面接的是普通文字，它被当作分隔线，不会把第一节的正文吞掉。
 
 ## 行内语法
 
 | 语法 | AST run | 说明 |
 | --- | --- | --- |
-| `普通文字` | `text` | 软换行变成空格 |
+| `普通文字` | `text` | 软换行变成空格；两个宽字符（汉字、全角标点）之间的软换行不产生空格 |
 | `**粗体**` | `strong` | 内部格式被压平为纯文本 |
 | `*斜体*` | `emphasis` | 内部格式被压平为纯文本 |
 | `` `code` `` | `code` | 行内代码 |
 | `[文字](https://example.com)` | `link` | 保留 `href`，文字被压平 |
 | `![替代文本](assets/a.svg)` | `image` | 只有单独的图片段落会成为 `image` 节点 |
-| 行尾两个空格 + 换行 | `text` 中的 `\n` | hardbreak；反斜杠换行不生效 |
+| 行尾两个空格或反斜杠 + 换行 | `text` 中的 `\n` | hardbreak |
+| `<br>` | `text` 中的 `\n` | 等同于硬换行 |
 
-- `~~删除线~~` 不解析，`~~` 会作为普通文字。
-- 原始 HTML 不解析，`<div>x</div>` 会成为普通文字。
+- 相邻的 run 之间不插入空格：源文里有的空格在 `text` run 内，没有的就是没有。
+- `~~删除线~~` 不解析，`~~` 标记原样保留为普通文字。
+- HTML 注释被丢弃。单独成段的 `<!-- pagebreak -->`（也接受 `page-break`、`page break`、`newpage`、`new page`）生成 `pagebreak` 节点，从新的一页继续；Deck 文档和列表项内不允许，会报错。
+- 其余原始 HTML（如 `<div>`、`<b>`）会报 `Raw HTML is not supported (行号)`，不会被当作普通文字印出来；要展示标签请用代码跨度或代码块。
 - 裸 URL 会被 `linkify` 转成 link run，但离线编译不会访问链接。
+- 脚注语法不受支持：`x[^1]` 与 `[^1]: 说明` 会被解析成指向 `说明` 的链接，请不要使用。
 
 ## 块级语法
 
@@ -55,18 +62,30 @@ language: zh
 ###### 六级标题
 ```
 
-- 支持 `depth` 1–6；首个 H1 被当作文档标题移除。
+- 支持 `depth` 1–6。
+- 文档开头的 H1：没有更高优先级的标题时，它成为文档标题；A4 文档里它随后显示在封面上，因此从正文中移除。front matter 已有 `title` 时，开头 H1 只有在与 `title` 文字相同时才移除（否则它会成为封面之后的第一节）。Deck 没有封面，开头的 H1 保留为第一张幻灯片，同时仍作为标题回退值。
+- 文档中间的 H1 永远是普通章节标题，不会被拿去当标题。
 - Deck 中 H1/H2 都会开启新幻灯片。
 - `文字` 下一行写 `---` 会变成二级标题，而不是分隔线。
 
 ### 段落
 
-连续文本段落之间用空行分隔；段内软换行变空格。
+连续文本段落之间用空行分隔；段内软换行变空格，但两个宽字符（汉字、全角标点、中文省略号与引号）之间的软换行不产生空格。
 
 ### 列表
 
 ```markdown
 - 无序一
+  - 嵌套子项
+    - 第三层
+
+  列表项的第二段
+
+  ```ts
+  列表项内的代码块
+  ```
+
+  > 列表项内的引用
 - 无序二
 
 3. 第三项
@@ -74,8 +93,10 @@ language: zh
 ```
 
 - 有序列表 `start > 1` 会写入 `list.start`，Typst 使用 `enum(start: ...)`。
-- 顶层列表的嵌套子列表内容会被丢弃（只保留一级 item）。
-- 同一 item 的多个段落会被拼接到同一个 `runs` 数组，不保留段间距。
+- 列表项有两种形状：没有嵌套内容的项是 `InlineRun[]`（原有形状，节点 ID 不变）；带嵌套内容的项是 `{ runs, blocks }`，`runs` 是该项的第一段，`blocks` 是随后的块：子列表、后续段落、代码块、引用、表格。
+- 嵌套内容按源顺序渲染在该项的项目符号之下，多级嵌套不限层数。
+- 列表项内不允许边注容器、`layout` 块和 `<!-- pagebreak -->`，会报错。
+- 边注容器内的列表是例外，见「边注容器」。
 - item 内支持粗体、斜体、行内代码、链接与行内图片。
 
 ### 表格（GFM）
@@ -98,9 +119,10 @@ language: zh
 > — 编辑准则
 ```
 
-- 署名必须位于同一段落的硬换行之后，模式为 `— 名字`、`-- 名字` 或 `By 名字`；两个行尾空格是必需的。
+- 署名必须位于同一段落第一行的硬换行之后，模式为 `— 名字`、`-- 名字` 或 `By 名字`；行尾两个空格或反斜杠都可以。软换行之后的不算。
 - 识别到署名时，`runs` 会被压成单条纯文本，`attribution` 保存署名。
-- 多个引用段落会被直接拼接为一段文本，不保留段落边界；建议一个引用只写一段。
+- 引用内的多个段落和列表项各占一行（硬换行），不会粘连成一段。
+- 引用内只能有文字、列表和其他引用；代码块、表格、边注容器会报错。
 
 ### 代码
 
@@ -132,8 +154,7 @@ const value = 1;
 - 单独占一个段落的图片生成 `image` 节点；与文字混排时生成 `paragraph` 内的 `image` run。
 - 必须是本地路径；渲染器拒绝 `scheme://` 远程资源，并要求资源位于 `assetRoot` 与项目根内。
 - Markdown 无法设置宽度，`image.width` 只能通过 AST 设置；默认宽度：独占图片 `88%`，行内图片 `80%`。
-- 顶层图片的 Markdown title 会被忽略，`caption` 只能通过 AST 设置。
-- 边注内的图片是例外：`![替代文本](assets/a.svg "图注")` 的 title 会成为 `caption`。
+- 独占图片与边注内图片的 Markdown title 都会成为 `caption`：`![替代文本](assets/a.svg "图注")`。
 
 ## diagram 围栏
 
@@ -151,15 +172,16 @@ const value = 1;
 
 - JSON 必须是对象；非法 JSON 直接报错；未知字段被丢弃；`kind` 缺省为 `flow`。
 - 通用可选字段：`title`、`caption`。
-- A4 下非 flow 图解使用 `120mm` 高、`contain` 容器；Deck 下 flow 使用紧凑渲染器。
+- A4 与 Deck 下，非 flow 的结构化图解都放在 `120mm` 高、`contain` 的容器里；flow 在 Deck 下使用紧凑渲染器，在 A4 下按层级分层排布。
+- 图中文字按估算宽度换行，超出部分以 `…` 截尾；但 `bars` 与 `kpi` 的数值是数据，只会缩小字号，绝不截断。
 
 | kind | 必填字段 | 约束与说明 |
 | --- | --- | --- |
-| `flow` | `nodes` | `edges` 可选，元素为 `[from, to]` |
-| `cetz` | `nodes` | `edges` 可选；横向线性排布 |
+| `flow` | `nodes` | `edges` 可选，元素为 `[from, to]`；节点名必须唯一且非空，边引用的节点必须存在；A4 分层渲染最多 200 个节点、500 条边，Deck 紧凑渲染最多 16 个节点 |
+| `cetz` | `nodes` | `edges` 可选；单行横向排布，方框宽度随节点名；节点最多 12 个，总宽不得超过 16.5 cm 的正文栏，边只能从前往后指（回边、自环会报错，请改用 `flow`） |
 | `svg` | `src` | 直接引用本地 SVG |
-| `architecture` | `layers` | `[{ "label": "...", "items": ["..."] }]`，1–6 层 |
-| `timeline` | `events` | `[{ "date": "...", "label": "...", "description"?: "..." }]`，1–8 项 |
+| `architecture` | `layers` | `[{ "label": "...", "items": ["..."] }]`，1–6 层，每层 1–8 项 |
+| `timeline` | `events` | `[{ "date": "...", "label": "...", "description"?: "..." }]`，1–8 项；首尾事件文字向外对齐，避免被画布边缘裁掉 |
 | `steps` | `items` | 字符串或 `{ "label": "...", "description"?: "..." }`，1–6 项 |
 | `bars` | `labels`、`values` | 长度必须相等，1–24 项；可选 `unit` |
 | `kpi` | `metrics` | `[{ "label": "...", "value": 90, "unit"?: "%", "note"?: "..." }]`，1–6 项 |
@@ -214,7 +236,7 @@ const value = 1;
 - 只支持 A4；在 Deck 文档中解析可以通过，但渲染会报 `only supported in a4 documents`。
 - 渲染时每个高级节点前后各加一个 `#pagebreak(weak: true)`：节点从新页开始，后续内容另起一页。
 - 长度字段格式为数字 + `% | mm | cm | pt`；未知字段被丢弃。
-- 节点 ID 自动生成为 `layout-<hash>`，无法从 Markdown 指定。
+- 节点 ID 自动生成为 `<type>-<hash>`（如 `advanced-image-<hash>`），无法从 Markdown 指定。
 
 ### advanced-image
 
@@ -292,16 +314,16 @@ const value = 1;
 
 ## 只存在于 AST 的节点
 
-- `pagebreak`：渲染为 `#pagebreak()`，没有 Markdown 语法，只能通过 AST/JSON Patch 添加。
-- `callout`：渲染为 `editorial-callout`，没有 Markdown 语法。
-- `table.widths`、`image.caption`（顶层）、`image.width` 同理，只能通过 AST 设置。
+- `callout`：渲染为 `editorial-callout`，没有 Markdown 语法（`pagebreak` 现可由 `<!-- pagebreak -->` 生成）。
+- `table.widths`、`image.width` 只能通过 AST 设置。
 
 ## 明确不支持
 
-- 原始 HTML、删除线、任务列表、脚注、`:::` callout 容器。
+- 原始 HTML（除注释与 `<br>` 外一律报错）、删除线格式、任务列表、脚注、`:::` callout 容器。
+- 粗体、斜体、链接内部再嵌套格式：内部会被压平成纯文本，例如 `**见 [文档](https://x)**` 里的链接会失去 `href`。
+- 引用内的代码块、表格与边注容器；边注容器内的标题、代码块与引用。
 - 用 `{width=...}`、`{caption=...}` 等属性语法修改图片。
 - 表格对齐、表头单元格格式、列宽（Markdown 层）。
-- 顶层列表的嵌套子项、引用/列表 item 的完整多段结构。
 - 远程图片或任何网络资源。
 
 ## 最小完整示例

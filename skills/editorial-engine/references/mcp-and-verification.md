@@ -90,12 +90,13 @@ npm run mcp
 - 只能选择顶层节点；节点内部字段可用 `/runs/0/text`、`/items/-`、`/body/0/runs/0/text` 等路径修改。
 - 不能在文档级新增/删除顶层节点；增删幻灯片请重新渲染。
 - 示例：`[{"op":"replace","path":"/runs/0/text","value":"新的正文"}]`
+- 路径规则：段不得为 `__proto__`、`constructor`、`prototype`（报 `JSON Patch path must not address ...`），只访问对象自身的成员（继承成员报 `Path does not exist`），数组下标必须是 `0`、`1`…这样的规范写法或追加用的 `-`（`0x1`、`1.0`、` 1` 一律按越界处理）。这些规则堵住了通过 `add /__proto__/x` 改写进程全局原型的路径。
 
 ### 行为与响应
 
 1. `store.load(doc_id)`；不存在报 `Document not found: <id>`。
 2. `patchDocumentNode` 校验 Patch 结果仍满足 `editorialDocumentSchema`。
-3. 目标节点已因自动拆页消失时，会从 `<doc_id>.reflow.json` 读取片段；若有片段，报错并列出所有可 Patch 的片段 ID。
+3. 目标节点已因自动拆页消失时，会从拆页映射读取片段；若有片段，报错并列出所有可 Patch 的片段 ID。
 4. Deck：查找目标页，调用 `replaceDeckSlide` 做单页热替换；A4：`await renderDocumentAsync(..., { preview: false })` 全量重渲染。
 5. 重新生成 critic，保存最终文档，返回 `RenderResult` + `patch` + `critic`。
 6. `patch` 为 `{ nodeId, operationCount, durationMs }`。
@@ -104,8 +105,8 @@ npm run mcp
 
 - 目录：`<workspace>/.editorial/documents/`。
 - AST：`<doc_id>.json`，每次 render/patch 后保存最终文档，并做 schema 校验。
-- 拆页映射：`<doc_id>.reflow.json`，内容为 `Record<string, string[]>`。渲染有拆页变化时写入，无变化时清除；Patch 热替换成功时保留旧映射，回落全量渲染时按是否拆页重写或清除。
-- ID 校验：`^[A-Za-z0-9][A-Za-z0-9._-]*$`；非法 ID 在 `store.save`/`load` 时抛 `Invalid document id`。注意 render 是先渲染后保存，非法 `doc_id` 可能已产生 PDF 后才报错。
+- 拆页映射：`reflow/<doc_id>.json`（文档库下的独立子目录），内容为 `Record<string, string[]>`。渲染有拆页变化时写入，无变化时清除；Patch 热替换成功时保留旧映射，回落全量渲染时按是否拆页重写或清除。映射文件放在子目录里，是为了不与名为 `<doc_id>.reflow` 的文档撞名——以前清除 `a` 的映射会删掉文档 `a.reflow` 的 AST。
+- ID 校验：`^[A-Za-z0-9][A-Za-z0-9._-]*$`。MCP 入口的 `doc_id` 参数先按同一规则校验，Markdown 解析出的文档 ID 在保存前也会被 schema 拒绝，所以非法 ID 不会产生任何渲染产物。
 - 未传 `doc_id` 时，ID 由 Markdown 原文哈希得到；同一份 Markdown 重复渲染会覆盖同一文档。
 - 工作区不同（不同 MCP 根）时文档库不共享。
 
@@ -134,7 +135,9 @@ Patch 进入热替换前会检查：
 
 ## VLM（可选，默认未配置）
 
-- 环境变量：`EDITORIAL_VLM_BASE_URL`、`EDITORIAL_VLM_MODEL` 必填；`EDITORIAL_VLM_API_KEY`、`EDITORIAL_VLM_MAX_PAGES` 可选。
+- 环境变量：`EDITORIAL_VLM_BASE_URL`、`EDITORIAL_VLM_MODEL` 必填；`EDITORIAL_VLM_API_KEY`、`EDITORIAL_VLM_MAX_PAGES`（默认 12）可选。
+- 发送给 VLM 的只有页数与逐页预览图，文档标题不进入指令（标题由文档作者控制，写进指令会被用来左右评审）；指令中声明页面图片里的文字是被检查的内容而不是指令。
+- 预览必须是一整套：每张的页号等于它所在的位置、全部来自同一次渲染、前缀属于该文档（`<doc id>-<输出文件名哈希>-page-<n>.png`），否则在发请求之前就报错。
 - 未请求：`vlm.status = "disabled"`；请求但未配置：`"not-configured"`；调用失败：`"error"` + `vlm.error`。
 - 成功报告含 `reviewedPages` / `totalPages`。全覆盖时写 `critic.visualReview.status = "complete"`；部分覆盖时为 `"partial"`。只有全覆盖、`critic.status === "pass"`、VLM 分数 ≥ 90 且无 `high` 级问题时，`critic.publicationReady` 才会置为 `true`。
 - 默认环境没有 VLM，因此确定性报告始终是 `publicationReady: false`、`visualReview.status: "not-run"`。
@@ -144,7 +147,9 @@ Patch 进入热替换前会检查：
 `npm run pixel-check` 等价于 `node --experimental-strip-types packages/layout-engine/src/pixel-check.ts`，不需要额外依赖。
 
 - `--write <dir> --root <dir> --platform <name>` 记录清单；每个 PDF/PNG 记 `bytes` 与 `sha256`，清单标注 `pngDecoder: "builtin"`。
-- 单输入（清单/目录/旧报告）恒为 `status: "not-run"`；双输入才比较相同相对路径的产物。
+- 单输入（清单/目录/旧报告）不会给出通过结论：`status: "not-run"`，清单为空时是 `"incomplete"`，两种情况退出码都是 1；双输入才比较相同相对路径的产物。
+- 预览文件名由文档 ID、输出 PDF 文件名的哈希和页号组成，与输出所在的绝对路径无关，所以同一份源码在两个平台、两个检出路径下渲染出的 PNG 同名，两份清单可以直接配对。
+- 解码前先按文件头核对尺寸与数据量：超过 6400 万像素的图、或解压后超出文件头所声明大小的数据，都会在分配内存之前被拒绝。
 - PDF 只比字节哈希，不代表视觉一致。PNG 字节相同直接通过；不同则用内置解码器（node:zlib；仅 8 位、非隔行、color type 2/6）解码为 RGBA：尺寸必须一致，`pixelMatchRate ≥ 0.995` 且 `maxChannelDifference ≤ 8` 才算 `passed`。
 - 通过/失败判定使用未舍入比例 `rawMatchRate = equal / total`；`pixelMatchRate` 的 6 位舍入值只用于报告展示，因此「0.9949996 显示成 0.995」不会再假通过。
 - color type 2 的 tRNS 键色被解释为透明（键色像素 `alpha=0`）并参与像素比较，所以 RGB 数据相同但透明度不同不算一致。color type 6 带 tRNS、tRNS 长度不是 6 字节、tRNS 出现在首个 IDAT 之后，一律报 `Invalid PNG: ...`。
@@ -167,11 +172,11 @@ npm run critic -- --ast dist/deck.pdf.ast.json --pdf dist/deck.pdf --asset-root 
 
 逐项检查：
 
-1. `typecheck` 无输出、退出码 0（2026-12-03 复核 `npx tsc --noEmit` 通过）。
-2. `npm test` 全部通过；以最终 `ℹ tests` / `ℹ pass` / `ℹ skipped` 为准（2026-12-03 19:0x 复核为 **146 个用例、146 pass、0 fail、0 skipped**），不要沿用旧文档里的总数。分布：charts 11、critic acceptance 2、critic convergence 4、critic main 7、hot-patch store 3、layout benchmark 4、layout hot-patch 4、layout-nodes 5、layout-primitives 6、marginalia 10、markdown 4、path-boundary 7、pixel-check 27、reflow 10、render 13、render-async 5、slide-balance 7、title-fit 4、title-wordwrap 10、mcp-server 3。
+1. `typecheck` 无输出、退出码 0。
+2. `npm test` 全部通过；以最终 `ℹ tests` / `ℹ pass` / `ℹ skipped` 为准，本文件不再抄录用例总数与分布（见 `HANDOFF.md` 的当轮记录）。测试的临时目录与文档库写入会在测试结束后清理，不留残余。
 3. `quality`：`total = 25`、`pass = 25`、`errors = 0`、`expectationMismatches = 0`、`warnings = 15`（全部为留白/密度提示，其中 8 条来自 `25-auto-split`），报告在 `benchmarks/quality-corpus/output/quality-report.json`。
-4. `bench`：`benchmarks/performance-report.json` 含 `schemaVersion`、`parameters`、`environment`、`corpus`、`fullRender.deck`、`fullRender.a4`、`hotReplacement`、`totalDurationMs`；每个 `summary` 含 `compileDurationMs`、`measurementDurationMs`、`durationMs` 的 `count`/`min`/`max`/`mean`/`median`/`p95`。`preview` 必须为 `false`，页数必须为 20，热替换目标页为 10。2026-12-03 19:1x 本机（1 预热 / 3 测量，Windows x64 / Node v24.16.0 / Typst 0.15.1）：Deck 均值 127.33 ms（126–129，P95 129；编译 98.67 ms、测高 98.00 ms，两者之和大于总时长即并发）、A4 均值 154.33 ms（152–159，P95 159；编译 147.67 ms）、单页热替换均值 133.00 ms（132–134，P95 134；编译 85.67 ms、测高 80.33 ms，PDF 重组 6–8 ms）。结果只描述本机本进程，不构成跨平台承诺。
-5. 渲染产物：`dist/report.pdf`（A4，通常 3 页 / 108,283 字节）、`dist/deck.pdf`（Deck，通常 5 页 / 61,616 字节）、两份 `<pdf>.ast.json`、`dist/deck.pdf.measurements.json`、以及逐页 PNG 预览（A4 3 张、Deck 5 张，共 8 张）。字节数随版面/页码/标题规则变化，跨版本不要互相比较。
+4. `bench`：`benchmarks/performance-report.json` 含 `schemaVersion`、`parameters`、`environment`、`corpus`、`fullRender.deck`、`fullRender.a4`、`hotReplacement`、`totalDurationMs`；每个 `summary` 含 `compileDurationMs`、`measurementDurationMs`、`durationMs` 的 `count`/`min`/`max`/`mean`/`median`/`p95`。`preview` 必须为 `false`，页数必须为 20，热替换目标页为 10。具体数值以该文件为准，结果只描述本机本进程，不构成跨平台承诺。
+5. 渲染产物：`dist/report.pdf`（A4，通常 3 页）、`dist/deck.pdf`（Deck，通常 5 页）、两份 `<pdf>.ast.json`、`dist/deck.pdf.measurements.json`、以及逐页 PNG 预览（A4 3 张、Deck 5 张，共 8 张）。字节数随版面/页码/标题规则变化，跨版本不要互相比较。
 6. Deck 测量：5 页，`overflowPt` 与 `titleOverflowPt` 全为 0（样本正常情况下）；`whitespaceRatio` 仍按 `1 - contentHeight / availableHeight` 计算，垂直居中不改变它的取值（`dist/deck.pdf` 第 4 页仍为 `0.8198`）。
 7. critic：两份报告 `scoreScope = "deterministic-structure"`、`publicationReady = false`、`visualReview.status = "not-run"`；Deck 的 `metrics.physicalMeasurement.status = "complete"` 且 `metrics.slideMeasurements.length = 5`；A4 的 `physicalMeasurement.status = "not-run"` 且 `slideMeasurements` 为空。
 8. MCP 端到端：先 render 再 patch 同一 `output`；Deck patch 返回 `pageScope: "slide"`、`hotPatch.applied: true`；对已拆页的原节点 ID 执行 patch 应返回含"片段"的 MCP 错误。
@@ -242,9 +247,9 @@ Deck 规则：`slide-overflow-*` 为 error；`slide-whitespace-*` 为 warning（
 | `<pdf>.ast.json` | 最终语义 AST（拆页后） |
 | `<pdf>.measurements.json` | Deck 测量 sidecar |
 | `<pdf>.critic.json` | critic CLI 报告（Deck 自动读取同目录的 `<pdf>.measurements.json`） |
-| `.editorial/tmp/<taskId>/<doc>.typ` | 生成的 Typst 源码（`taskId` 每次调用唯一，即结果里的 `typstPath`） |
+| `.editorial/tmp/<taskId>/<doc>.typ` | 生成的 Typst 源码（`taskId` 每次调用唯一，即结果里的 `typstPath`；任务目录保留 24 小时，之后由后续渲染清扫） |
 | `.editorial/documents/<id>.json` | MCP 文档库 AST |
-| `.editorial/documents/<id>.reflow.json` | MCP 拆页映射 |
-| `.editorial/assets/` | 生成的图解 SVG |
+| `.editorial/documents/reflow/<id>.json` | MCP 拆页映射 |
+| `.editorial/assets/` | 生成的图解 SVG（与任务目录同生命周期：保留 24 小时，之后由后续渲染清扫） |
 | `.editorial/benchmark/` | bench 生成的 PDF |
-| `<pdf 目录>/<doc id>-<输出哈希>-page-N.png` | 逐页预览（同一输出下带该哈希的其他预览会被清理） |
+| `<pdf 目录>/<doc id>-<输出文件名哈希>-page-N.png` | 逐页预览（哈希只取输出 PDF 的文件名，与绝对路径无关；同一输出下带该哈希的其他预览，以及哈希不属于目录里任何 PDF 的孤儿预览，会被清理） |

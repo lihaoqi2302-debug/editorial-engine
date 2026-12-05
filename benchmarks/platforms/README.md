@@ -7,6 +7,8 @@
 
 The workflow does **not** compare the two operating systems. Matrix jobs cannot directly read one another's artifacts, so a real comparison needs a later job using `actions/download-artifact` (with appropriate job dependencies), or the manual procedure below. A single-platform report is always `not-run`; it must never be presented as a pass.
 
+The step that records the `not-run` report runs with `continue-on-error: true`: the tool exits 1 for such a report on purpose, and without that setting the step failed and the job never reached its upload steps. The workflow has still never been run on a remote runner.
+
 ## CLI
 
 Run from the repository root with Node.js 24:
@@ -52,9 +54,9 @@ The decoder handles 8-bit non-interlaced PNGs with color type 2 (RGB) or 6 (RGBA
 
 The checked workspace was rendered locally and recorded as:
 
-- `benchmarks/platforms/windows-latest/manifest.json` (`pngDecoder: "builtin"`, regenerated on 2026-12-05 from the current sources; 10 artifacts: `report.pdf` 110,179 B with its 3 page PNGs and `deck.pdf` 62,312 B with its 5 page PNGs. Page previews are named `<document id>-<output hash>-page-<n>.png`; the document id is a content hash, so revising an example renames its previews.)
+- `benchmarks/platforms/windows-latest/manifest.json` (`pngDecoder: "builtin"`, regenerated on 2026-12-05 from the current sources; 10 artifacts: `report.pdf` 110,149 B with its 3 page PNGs and `deck.pdf` 62,312 B with its 5 page PNGs. Page previews are named `<document id>-<output hash>-page-<n>.png`: the document id is a content hash, so revising an example renames its previews, and the hash segment is the first 12 hex digits of the SHA-256 of the output PDF's **file name** — not its path — so the same sources produce the same preview names at any checkout path and on either operating system.)
 - `benchmarks/platforms/windows-latest/comparison.json` (`status: "not-run"` because no second platform report was available; its `left` side is the manifest above, so the two files agree)
 
-Previous record (2026-12-03): `report.pdf` 108,283 B and `deck.pdf` 61,616 B, previews named `<id>-page-<n>.png`. The 2026-12-05 artifacts differ only where the example texts were revised (deck slides 2 and 5, report page 3); every other page PNG kept its hash.
+Previous record (earlier on 2026-12-05, from the previous sources): `report.pdf` 110,179 B, and preview hashes derived from the output path. `deck.pdf` and all five deck page PNGs kept their hash; `report.pdf` and its page 2 PNG changed for two reasons — adjacent inline runs are no longer separated by a space (page 2 holds the report's only such text), and the CeTZ flow of figure 1 is drawn by the rewritten chart renderer. Report pages 1 and 3 kept their hash. The check that the previous tree reproduces the previous manifest byte for byte, and that the two fixes are the only causes, is recorded in `HANDOFF.md`. 2026-12-03 record: `report.pdf` 108,283 B and `deck.pdf` 61,616 B, previews named `<id>-page-<n>.png`.
 
 These files are generated local evidence, not a claim that Windows and Ubuntu match. Byte equality is only meaningful for the same source revision — a manifest recorded from other sources (or with the older preview names) will not hash-match the current artifacts. Any cross-OS aggregate, CI job change or pixel-threshold conclusion needs separate authorization and a real second-platform artifact set.

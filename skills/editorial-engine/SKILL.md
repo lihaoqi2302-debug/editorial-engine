@@ -38,7 +38,7 @@ npm run render:all
 
 - 只支持 `--input`、`--output`、`--mode a4|deck`、`--theme paper|swiss|dark`、`--asset-root`、`--no-preview`、`--all`；没有其他 flag。
 - `--asset-root` 默认是输入文件所在目录；图片路径相对它解析。
-- 每次渲染写出：PDF、`<pdf>.ast.json`、`.editorial/tmp/<taskId>/<id>.typ`（`taskId` 每次调用唯一，结果里的 `typstPath` 指向它）；Deck 另有 `<pdf>.measurements.json`；默认在 PDF 旁生成 `<id>-<输出哈希>-page-N.png` 预览。同一输出目录下带该输出哈希的其他预览（包括改文案后换了文档 ID 的旧图）会被清理。
+- 每次渲染写出：PDF、`<pdf>.ast.json`、`.editorial/tmp/<taskId>/<id>.typ`（`taskId` 每次调用唯一，结果里的 `typstPath` 指向它）；Deck 另有 `<pdf>.measurements.json`；默认在 PDF 旁生成 `<id>-<输出文件名哈希>-page-N.png` 预览。同一输出目录下带该输出哈希的其他预览（包括改文案后换了文档 ID 的旧图），以及哈希不属于目录里任何 PDF 的孤儿预览，会被清理。任务目录保留 24 小时，之后由后续渲染清扫（失败现场足够排查一天），`.editorial/tmp` 与 `.editorial/assets` 不会随调用次数无限增长。
 - 预览覆盖 `1..pageCount`：Deck 自动拆页收敛后会额外补跑一次 PNG 导出，`previewPaths` 与 `previewDurationMs` 都是真实结果；开启预览约多 110–230 ms（5 页 / 20 页），`--no-preview` 零开销。
 - `render:all` 固定渲染 `examples/report.md` 与 `examples/deck.md` 到 `dist/`。
 
@@ -56,11 +56,10 @@ npm run pixel-check -- benchmarks/platforms/windows-latest/manifest.json --root 
 ```
 
 - `critic`：`--ast` 必填；`--pdf` 用于页数、字节与 Deck 测量 sidecar；`--output` 默认 `<ast>.critic.json`；`status=fail` 时进程退出码为 1。
-- `quality`：25 例固定语料（2026-12-03 实测 25/25 直出、0 error、15 warning、0 预期不符；warning 全部是留白/密度提示，其中 8 条属于第 25 例 `25-auto-split`），报告写入 `benchmarks/quality-corpus/output/quality-report.json`。
-- `bench`：20 页 A4/Deck 加第 10 页热替换，写 `benchmarks/performance-report.json`（会覆盖该文件）。异步路径下 `compileDurationMs` 与 `measurementDurationMs` 分别记录各自命令耗时，两者之和大于墙钟 `durationMs` 是并发执行的证据，不是统计错误。
-- `pixel-check`：记录产物清单或对比两份清单/目录；单输入输出 `not-run`，双输入才可能 `passed`。PNG 用内置解码器算像素指标（默认 `pixelMatchRate ≥ 0.995` 且 `maxChannelDifference ≤ 8`，判定使用未舍入比例），PDF 只比字节哈希。详见 `benchmarks/platforms/README.md`。
-- 2026-12-03 19:0x 复核：`npx tsc --noEmit` 通过；`npm test` **146/146 通过、0 失败、0 skipped**（新增 `slide-balance` 7 例与 `title-wordwrap` 10 例；上一轮为 129）。
-- 测试与基准都是本机、本进程数据，不构成跨平台性能承诺。参考值（2026-12-03 19:1x 本机，`npm run bench`，1 预热 / 3 测量）：Deck 完整渲染均值 127.33 ms、A4 154.33 ms、单页热替换 133.00 ms（P95 134 ms）；上一轮为 127 / 155.33 / 130.33 ms，再往前为 246 / 226.33 / 239.33 ms。
+- `quality`：25 例固定语料（2026-12-05 实测 25/25 直出、0 error、15 warning、0 预期不符；warning 全部是留白/密度提示，其中 8 条属于第 25 例 `25-auto-split`），报告写入 `benchmarks/quality-corpus/output/quality-report.json`。
+- `bench`：20 页 A4/Deck 加第 10 页热替换，写 `benchmarks/performance-report.json`（会覆盖该文件）。异步路径下 `compileDurationMs` 与 `measurementDurationMs` 分别记录各自命令耗时，两者之和大于墙钟 `durationMs` 是并发执行的证据，不是统计错误。预览默认关闭，页面 PNG 另走一次导出。
+- `pixel-check`：记录产物清单或对比两份清单/目录；单输入输出 `not-run`（空清单是 `incomplete`），双输入才可能 `passed`。PNG 用内置解码器算像素指标（默认 `pixelMatchRate ≥ 0.995` 且 `maxChannelDifference ≤ 8`，判定使用未舍入比例），PDF 只比字节哈希。详见 `benchmarks/platforms/README.md`。
+- 测试数量与性能数字不在本文件里维护：以 `npm test` 的实际输出、`HANDOFF.md` 和 `benchmarks/performance-report.json` 为准。测试与基准都是本机、本进程数据，不构成跨平台性能承诺。
 
 ## MCP 使用
 
@@ -70,29 +69,30 @@ npm run pixel-check -- benchmarks/platforms/windows-latest/manifest.json --root 
 - `patch_document_node`：`doc_id`、`node_id`、`patch_json` 必填；可选 `asset_root`、`output`。
 - `doc_id` 必须匹配 `^[A-Za-z0-9][A-Za-z0-9._-]*$`；缺省时由 Markdown 内容哈希生成 `doc-<12位>`。
 - `asset_root` 与 `output` 按工作区真实路径（realpath）校验：工作区内的 Junction/符号链接指向外部时直接报错，未创建的输出路径按最近已存在祖先的真实路径判定。
-- 文档持久化在 `.editorial/documents/<doc_id>.json`；自动拆页映射写入 `<doc_id>.reflow.json`。
-- Patch 的 JSON Pointer 相对"节点对象"，例如 `{"op":"replace","path":"/runs/0/text","value":"新文本"}`；只能定位顶层 `children` 节点。
+- 文档持久化在 `.editorial/documents/<doc_id>.json`；自动拆页映射写入 `.editorial/documents/reflow/<doc_id>.json`（独立子目录，不会与名为 `<doc_id>.reflow` 的文档撞名）。
+- Patch 的 JSON Pointer 相对"节点对象"，例如 `{"op":"replace","path":"/runs/0/text","value":"新文本"}`；只能定位顶层 `children` 节点，嵌套块通过父节点的路径访问（如 `/items/0/blocks/0/runs/0/text`）。数组下标必须是规范写法（`0`、`1`…或追加用的 `-`）；路径段不得为 `__proto__`、`constructor`、`prototype`，继承来的成员不可访问。
 - Deck Patch 复用同一 `output` PDF 做单页替换，A4 是整篇重渲染；Deck 渲染与 Patch 必须使用同一个 `output`，A4 也建议保持一致。
 - 目标节点已被自动拆页时：查看渲染结果 `reflow.sourceNodeMap`（原 ID → 片段 ID），对片段 ID 执行 Patch；直接 Patch 原 ID 会报错并列出片段 ID。
-- Deck 热替换前置条件：现有 `<pdf>.ast.json` 与候选文档同源且非目标页完全一致、PDF 页数等于当前幻灯片数、测量 sidecar 存在、未修改页的 layout 规划不变、目标页无溢出。不满足时自动回落全量渲染，返回 `hotPatch.applied=false` 与 `reason`：`source-mismatch` / `slide-count-changed` / `layout-drift` / `target-overflow`。
+- Deck 热替换前置条件：现有 `<pdf>.ast.json` 与候选文档同源且非目标页完全一致、PDF 页数等于当前幻灯片数、未修改页的 layout 规划不变、目标页无溢出。不满足时自动回落全量渲染，返回 `hotPatch.applied=false` 与 `reason`：`source-mismatch` / `slide-count-changed` / `layout-drift` / `target-overflow`。测量 sidecar 缺失不属于回落条件，会直接报错。
 - MCP 返回成功不等于质检通过：必须查看 `critic.status` 与 `critic.errors`。
-- `enable_vlm` 只有在设置 `EDITORIAL_VLM_BASE_URL`、`EDITORIAL_VLM_MODEL`（可选 `EDITORIAL_VLM_API_KEY`、`EDITORIAL_VLM_MAX_PAGES`）后才可能执行；默认 `vlm.status` 是 `disabled` 或 `not-configured`。
+- `enable_vlm` 只有在设置 `EDITORIAL_VLM_BASE_URL`、`EDITORIAL_VLM_MODEL`（可选 `EDITORIAL_VLM_API_KEY`、`EDITORIAL_VLM_MAX_PAGES`，默认 12 页）后才可能执行；默认 `vlm.status` 是 `disabled` 或 `not-configured`。文档标题不进入发给 VLM 的指令。
 
 工具字段与返回值见 `references/mcp-and-verification.md`，Markdown 能力见 `references/markdown-syntax.md`。
 
 ## Markdown 契约摘要
 
-- Front matter 支持 `title`、`subtitle`、`author`、`mode`、`theme`、`language`；首个 H1 会被移除并作为文档标题。
-- 支持标题、段落、列表（有序列表保留 `start`）、GFM 表格、引用、图片、代码围栏与 `---` 分隔线。
-- 图片必须是本地资源，禁止 `http(s)://` 等远程 URL；Markdown 无法设置图片宽度（宽度是 AST 字段），独占图片默认 88%，行内图片默认 80%。
-- ```` ```diagram ```` JSON：`kind` 为 `flow | svg | cetz | architecture | timeline | steps | bars | kpi`；flow/cetz 需要 `nodes`，svg 需要 `src`。
+- Front matter 支持 `title`、`subtitle`、`author`、`mode`、`theme`、`language`（ISO 639 码，传给排版器）。文档开头的 H1 在没有更高优先级标题时成为文档标题：A4 下它显示在封面并从正文移除；与 front matter `title` 不同则留作章节；Deck 没有封面，开头的 H1 保留为第一张幻灯片。
+- 支持标题、段落、嵌套列表（列表项内可再放子列表、段落、代码块、引用）、GFM 表格、引用、图片、代码围栏、`---` 分隔线与 `<!-- pagebreak -->`（仅 A4）。
+- 图片必须是本地资源，禁止 `http(s)://` 等远程 URL；Markdown 无法设置图片宽度（宽度是 AST 字段），独占图片默认 88%，行内图片默认 80%；图片的 Markdown title 成为图注 `caption`。
+- 相邻的行内格式之间不插入空格；两个汉字之间的源码软换行不产生空格。HTML 注释被丢弃，`<br>` 是硬换行，其余原始 HTML 报错。
+- ```` ```diagram ```` JSON：`kind` 为 `flow | svg | cetz | architecture | timeline | steps | bars | kpi`；flow/cetz 需要 `nodes`，svg 需要 `src`。图中的数值只缩小不截断；`cetz` 单行排布，只接受从前往后指的边，过宽会报错。
 - `:::marginalia note="..." label="..."`：`note` 必填，`label` 可选；正文按顺序支持段落、列表、表格、图片；不支持标题、代码块、引用、分隔线或嵌套边注。
 - ```` ```layout ```` JSON：仅 A4 支持，类型为 `advanced-image`、`feature-spread`、`thesis-page`、`cross-grid`；每个高级节点前后自动加弱分页，Deck 渲染会直接报错。
-- `callout` 与 `pagebreak` 只存在于 AST，没有 Markdown 语法。
+- `callout` 只存在于 AST，没有 Markdown 语法。
 
 ## Deck 专属
 
-- 页面 338.667 × 190.5 mm；H1/H2 开始新幻灯片，首个 H1 被当作文档标题移除。
+- 页面 338.667 × 190.5 mm；H1/H2 开始新幻灯片。Deck 不渲染 front matter 的 `title` / `subtitle` / `author`，需要封面请自己写成第一张幻灯片。
 - 三种骨架 `standard | statement | evidence` 由 `planDeckLayouts` 规划，逻辑页连续三次同骨架会被 critic 记为 error；结构化图解页固定 `standard`。
 - 物理测高字段：`titleHeight`、`bodyHeight`、`bodyWidth`、`availableHeight`、`bodyAvailableHeight`，派生 `contentHeight`、`fillRatio`、`whitespaceRatio`、`overflowPt`、`titleOverflowPt`；单位为 pt。
 - 正文溢出（> 0.01pt）为 error；留白低于 45% 为 warning；单页超过 120 字为 warning。自动拆页只处理物理溢出，默认最多 6 轮，不因留白拆页。
@@ -118,10 +118,11 @@ npm run pixel-check -- benchmarks/platforms/windows-latest/manifest.json --root 
 ## 排错
 
 - Typst 编译失败：读 stderr 与结果里的 `typstPath`（位于 `.editorial/tmp/<taskId>/<id>.typ`）；常见原因是远程、越界或缺失资源，Deck 中用了高级 layout 节点，`flow` 缺 `nodes`，或 `layout` JSON 不符合 schema。
+- Markdown 解析报错：`Raw HTML is not supported`（把标签放进代码跨度或改用 Markdown 语法）、`control character`（删掉该字符）、`Blockquotes hold text, lists and other quotes, not ...`（把代码块或表格移出引用）。
 - 缺 Deck 测量：先做一次完整 Deck 渲染生成 `<pdf>.measurements.json`，再 Patch；不要删除或改名该 sidecar。
-- 片段 ID 报错：用渲染结果或 `.editorial/documents/<id>.reflow.json` 的映射，改 Patch 片段。
+- 片段 ID 报错：用渲染结果或 `.editorial/documents/reflow/<id>.json` 的映射，改 Patch 片段。
 - `Document not found`：当前 workspace 未渲染过该 `doc_id`；先用同一 MCP 根渲染。
-- `Invalid document id`：改用 ASCII 字母或数字开头的 ID。
+- 非法的 `doc_id`：在 MCP 入口就被参数规则拦下（报错来自参数校验），不会走到渲染或文档库那一步。
 - 路径越界（`assetRoot` / `asset_root` / `output` / 资源 / 热替换输出）：边界按真实路径（realpath）判定，工作区内的 Junction/符号链接指向外部、或已存在的父目录经链接落到工作区外都会被拒绝；尚不存在的输出路径用「最近已存在祖先的 realpath」校验。
 - 资产找不到：CLI 用 `--asset-root`，MCP 用 `asset_root`（MCP 默认是工作区根目录，不是 `examples`）。
 

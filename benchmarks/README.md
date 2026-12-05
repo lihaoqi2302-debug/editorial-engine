@@ -63,25 +63,25 @@ const report = await runBenchmark({ warmup: 1, iterations: 3, hotSlide: 10 });
 
 `RenderResult.reassembleDurationMs` 已实现：完整渲染固定为 `0`，热替换记录实际 PDF 重组耗时，不用总耗时减其他阶段进行估算。
 
-`replaceDeckSlide` 加载原 PDF，只从单页 PDF 复制目标页，再通过 `removePage` + `insertPage` 原位替换。这样保留原页树和共享字体资源，避免“新建空文档并复制所有原页”造成逐页重复嵌入字体。计时覆盖原 PDF 加载、目标页复制、原位替换、保存和写回；AST 写入、测量合并及预览复制仍只计入总耗时。
+`replaceDeckSlide` 加载原 PDF，只从单页 PDF 复制目标页，再通过 `removePage` + `insertPage` 原位替换。这样保留原页树和共享字体资源，避免“新建空文档并复制所有原页”造成逐页重复嵌入字体。计时从目标页复制开始，覆盖原位替换、保存和写回；两次 `PDFDocument.load`（原 PDF 与单页 PDF）发生在计时起点之前，不计入 `reassembleDurationMs`，AST 写入、测量合并及预览复制也只计入总耗时。
 
 `hotReplacement.reassemblyInstrumentation.available` 为 `true`，每个热替换样本均包含 `reassembleDurationMs`。当前报告是 `benchmarks/performance-report.json`；不同日期或源码版本的结果不能直接混为同一组基准。
 
-## 本机实测（2026-12-05 00:16，接手审查轮）
+## 本机实测（2026-12-05 12:34，全面审查轮）
 
-`npm run bench`（1 次预热 / 3 次测量，20 页语料，热替换第 10 页，`preview: false`）；环境 Windows x64 / Node v24.16.0 / Typst 0.15.1。对应 `benchmarks/performance-report.json` 的 `createdAt: 2026-12-04T16:16:41.641Z`。
+`npm run bench`（1 次预热 / 3 次测量，20 页语料，热替换第 10 页，`preview: false`）；环境 Windows x64 / Node v24.16.0 / Typst 0.15.1。对应 `benchmarks/performance-report.json` 的 `createdAt: 2026-12-05T04:34:30.313Z`。
 
 | 项目 | 均值 | 区间 | P95 |
 | --- | ---: | --- | ---: |
-| Deck 完整渲染 | 139.33 ms | 136–144 ms | 144 ms |
-| A4 完整渲染 | 159.00 ms | 156–164 ms | 164 ms |
-| 单页热替换（第 10 页） | 144.67 ms | 143–146 ms | 146 ms |
+| Deck 完整渲染 | 140.33 ms | 140–141 ms | 141 ms |
+| A4 完整渲染 | 162.33 ms | 161–165 ms | 165 ms |
+| 单页热替换（第 10 页） | 145.00 ms | 143–146 ms | 146 ms |
 
-- Deck 分项：编译均值 103.67 ms、测高均值 104.67 ms，两者之和大于 139.33 ms 的总时长，两条命令确实重叠执行。A4 只有编译一条命令，均值 150.67 ms。
-- 单页热替换分项：目标页编译 88.33 ms、测量 86.67 ms。
-- 与上一份快照（`createdAt 2026-12-03T11:47:49.958Z`：Deck 149.00 ms、A4 169.67 ms、热替换 153.00 ms）相比均在 −5% 到 −7% 之间，属于机器负载波动范围，不构成「代码变快」的结论；本机「< 200 ms」目标保持成立。
-- 本轮代码含每调用独立任务目录、额外 realpath、输出队列与预览归属清理，未见可测的性能代价——同样只是本机样本。
-- 语料 PDF 字节数与上一份报告相同（Deck 119,303 B、A4 199,809 B）。
+- Deck 分项：编译均值 104.00 ms、测高均值 106.33 ms，两者之和大于 140.33 ms 的总时长，两条命令确实重叠执行。A4 只有编译一条命令，均值 153.33 ms。
+- 单页热替换分项：目标页编译 87.00 ms、测量 86.67 ms，PDF 重组 8/7/6 ms。
+- 与同日早些时候的同一套命令（Deck 141.00 / A4 160.67 / 热替换 143.67 ms）相差不超过 1%，属机器负载波动，不构成「代码变快或变慢」的结论；本机「< 200 ms」目标保持成立。
+- 本轮代码含相邻行内片段不再插空格、列表项的嵌套块渲染、文档语言透传与任务目录清扫。清扫只在一次进程的第一次渲染（此处是预热轮）扫描，测量轮不含它的开销；实测总时长 1,986 ms，与上一份 1,884 ms 的差别同属机器波动。
+- 语料 PDF 字节数与上一份报告相同（Deck 119,303 B、A4 199,809 B），即排版输出未被本轮修正改变。
 
 ## 本机实测（2026-12-03 19:1x）
 
@@ -105,4 +105,4 @@ const report = await runBenchmark({ warmup: 1, iterations: 3, hotSlide: 10 });
 node --experimental-strip-types --test packages/layout-engine/test/benchmark.test.ts
 ```
 
-单测通过依赖注入验证预热/正式轮次、参数、`preview:false`、热替换目标页、字段透传与统计，不调用 Typst，不重复执行大型基准。真实 PDF 页数由独立手工基准运行验证。
+单测通过依赖注入验证预热/正式轮次、参数、`preview:false`、热替换目标页、字段透传与统计，不重复执行大型基准，也不渲染任何页面；唯一的子进程是报告环境信息时的一次 `typst --version`。语料文件的 SHA-256 在测试里钉住了前 16 位：改动语料必须是有意的决定，因为此前记录的所有耗时都是在这份字节上测得的。不满足基准契约的渲染结果（页数不是 20、热替换没落到目标页、非法的重组计时、带预览）会被拒绝而不是被计时。真实 PDF 页数由独立手工基准运行验证。
