@@ -155,9 +155,39 @@ function renderListItem(item: ListItem, document: EditorialDocument, options: Ty
   return `[\n${runs}\n\n${blocks.join("\n\n")}\n]`;
 }
 
+const MIN_COLUMN_WEIGHT = 10;
+const MAX_COLUMN_WEIGHT = 36;
+const FULL_WIDTH_GLYPH = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u;
+
+// Estimate relative demand. Cap a prose cell so a short label column retains room.
+function cellWidthWeight(cell: string): number {
+  let weight = 0;
+  for (const character of cell.trim()) {
+    weight += FULL_WIDTH_GLYPH.test(character) ? 2 : 1;
+    if (weight >= MAX_COLUMN_WEIGHT) return MAX_COLUMN_WEIGHT;
+  }
+  return Math.max(MIN_COLUMN_WEIGHT, weight);
+}
+
+function inferTableWidths(headers: string[], rows: string[][]): number[] | undefined {
+  if (headers.length < 2) return undefined;
+  const weights = headers.map(cellWidthWeight);
+  for (const row of rows) {
+    for (let column = 0; column < weights.length; column++) {
+      if (weights[column] === MAX_COLUMN_WEIGHT) continue;
+      weights[column] = Math.max(weights[column], cellWidthWeight(row[column] ?? ""));
+    }
+  }
+  const widest = Math.max(...weights);
+  // Keep a regular grid for short or similarly sized columns.
+  return widest >= 24 && widest >= 2 * Math.min(...weights) ? weights : undefined;
+}
+
 function renderTable(headers: string[], rows: string[][], widths: number[] | undefined, theme: string, id?: string): string {
   const renderedRows = typstTuple(rows.map(typstArray));
-  const widthArg = widths ? `widths: ${typstTuple(widths.map(String))},` : "";
+  const suggested = widths === undefined && id !== undefined ? inferTableWidths(headers, rows) : undefined;
+  const widthArg = widths ? `widths: ${typstTuple(widths.map(String))},` :
+    suggested ? `suggested-widths: ${typstTuple(suggested.map(String))},` : "";
   return `#editorial-table(${typstArray(headers)}, ${renderedRows}, ${widthArg} theme: ${typstString(theme)}${id === undefined ? "" : `, id: ${typstString(id)}`})`;
 }
 

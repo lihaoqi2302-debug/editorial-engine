@@ -1,4 +1,4 @@
-import { nodeText, type EditorialDocument, type EditorialNode, type EditorialTemplate } from "@editorial/semantic-schema";
+import { nodeText, type EditorialDocument, type EditorialNode, type EditorialSectionRole, type EditorialTemplate } from "@editorial/semantic-schema";
 
 export const editorialTemplates = [
   {
@@ -21,23 +21,32 @@ export interface TemplatePlan {
   entries: { role: Role; nodeIds: string[] }[];
 }
 
-function headingText(node: EditorialNode): string {
-  return nodeText(node).trim().replace(/^[▶►◆●\s]+/u, "").replace(/[：:]$/u, "").trim();
+function roleForHeading(node: Extract<EditorialNode, { type: "heading" }>): EditorialSectionRole | undefined {
+  if (node.sectionRole) return node.sectionRole;
+  const title = nodeText(node).trim().replace(/^[▶►◆●\s]+/u, "").replace(/[：:]$/u, "").trim();
+  if (/^(?:产出|交付物|预期产出)$/u.test(title)) return "deliverable";
+  if (/^(?:完成标准|验收标准)$/u.test(title)) return "acceptance-criteria";
+  if (/^(?:最小行动|行动步骤|操作步骤|练习步骤|实践步骤|执行步骤)$/u.test(title)) return "actions";
 }
 
-function isShortProse(node: EditorialNode | undefined): boolean {
-  return node?.type === "paragraph"
-    && node.runs.every((run) => (run.type === "text" || run.type === "strong" || run.type === "emphasis") && !run.text.includes("\n"))
-    && Array.from(nodeText(node)).length <= 100;
+// Long uninterrupted Latin text can overflow even when the entire section is short.
+const LONG_UNBROKEN_TEXT = /[^ \t\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{17}|[\u2060\ufeff]/u;
+
+function isCompactText(node: Extract<EditorialNode, { type: "heading" | "paragraph" }>, limit: number): boolean {
+  const text = nodeText(node);
+  return Array.from(text).length <= limit && !LONG_UNBROKEN_TEXT.test(text)
+    && node.runs.every((run) => (run.type === "text" || run.type === "strong" || run.type === "emphasis") && !run.text.includes("\n"));
 }
 
 /** Keep two common closing sections together only when both fit as compact prose. */
 function outcomePair(nodes: EditorialNode[], start: number): EditorialNode[] | undefined {
   const [left, text, right, standard, next] = nodes.slice(start, start + 5);
   if (left?.type !== "heading" || right?.type !== "heading" || left.depth !== right.depth) return undefined;
-  if (!/^(?:产出|交付物|预期产出)$/u.test(headingText(left))
-    || !/^(?:完成标准|验收标准)$/u.test(headingText(right))) return undefined;
-  if (!isShortProse(text) || !isShortProse(standard)) return undefined;
+  if (roleForHeading(left) !== "deliverable" || roleForHeading(right) !== "acceptance-criteria") return undefined;
+  // The two columns form an unbreakable block, including both custom headings.
+  if (!isCompactText(left, 48) || !isCompactText(right, 48)) return undefined;
+  if (text?.type !== "paragraph" || standard?.type !== "paragraph"
+    || !isCompactText(text, 100) || !isCompactText(standard, 100)) return undefined;
   if (next && (next.type !== "heading" || next.depth > right.depth)) return undefined;
   return [left, text, right, standard];
 }
@@ -46,12 +55,12 @@ export function planKnowledgeBook(document: EditorialDocument): BookSection[] {
   const groups: BookSection[] = [];
   const nodes = document.children;
   const firstContent = nodes.findIndex((node) => node.type !== "heading");
-  let section = "";
+  let sectionRole: EditorialSectionRole | undefined;
   for (let index = 0; index < nodes.length; index++) {
     const pair = outcomePair(nodes, index);
     if (pair) {
       groups.push({ role: "paired-outcomes", nodes: pair });
-      section = headingText(pair[2]);
+      sectionRole = "acceptance-criteria";
       index += pair.length - 1;
       continue;
     }
@@ -59,15 +68,14 @@ export function planKnowledgeBook(document: EditorialDocument): BookSection[] {
     let role: Role;
     switch (node.type) {
       case "heading":
-        section = headingText(node);
+        sectionRole = roleForHeading(node);
         role = "section";
         break;
       case "paragraph":
         role = index === firstContent ? "chapter-lead" : "narrative";
         break;
       case "list":
-        role = node.ordered || /^(?:最小行动|行动步骤|操作步骤|练习步骤|实践步骤|执行步骤)$/u.test(section)
-          ? "actions" : "list";
+        role = node.ordered || sectionRole === "actions" ? "actions" : "list";
         break;
       case "image":
       case "diagram":

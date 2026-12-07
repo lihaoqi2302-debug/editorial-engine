@@ -3,6 +3,7 @@ import MarkdownIt, { type StateBlock } from "markdown-it";
 import {
   editorialDocumentSchema,
   editorialNodeSchema,
+  editorialSectionRoleSchema,
   textFromRuns,
   type EditorialDocument,
   type EditorialMode,
@@ -145,6 +146,8 @@ const HTML_COMMENT = /<!--[\s\S]*?-->/g;
 const COMMENT_ONLY = /^<!--[\s\S]*?-->$/;
 const HTML_LINE_BREAK = /^<br\s*\/?>$/i;
 const PAGEBREAK_COMMENT = /^<!--\s*(?:pagebreak|page-break|page break|newpage|new page)\s*-->$/i;
+
+const EDITORIAL_ROLE_COMMENT = /^<!--[ \t]*editorial-role[ \t]*:[ \t]*([^<>\r\n]*?)[ \t]*-->$/i;
 
 function leadingCharacter(value: string): string | undefined {
   return Array.from(value.trimStart())[0];
@@ -514,6 +517,7 @@ function parseMarginalia(tokens: MdToken[], start: number, id: string, md: Insta
 interface ParseContext {
   md: InstanceType<typeof MarkdownIt>;
   mode: EditorialMode;
+  lineOffset: number;
   nextId: (type: string) => string;
 }
 
@@ -521,6 +525,7 @@ interface ParseContext {
 interface ParsedBlock {
   node?: EditorialNode;
   next: number;
+  sourceEnd?: number;
 }
 
 const BLOCKQUOTE_UNSUPPORTED = new Map<string, string>([
@@ -674,8 +679,23 @@ function blockAt(tokens: MdToken[], index: number, ctx: ParseContext, nested: bo
     }
     case "html_block": {
       const remainder = token.content.replace(HTML_COMMENT, "").trim();
-      // A comment is not content. `<!-- pagebreak -->` is the Markdown spelling of a page break.
+      // Ordinary comments disappear. Reserved comments may describe a role or page break.
       if (remainder) throw rawHtmlError(remainder, line);
+      const roleComment = EDITORIAL_ROLE_COMMENT.exec(token.content.trim());
+      if (roleComment) {
+        const sourceLine = line + ctx.lineOffset;
+        const role = editorialSectionRoleSchema.safeParse(roleComment[1]);
+        if (!role.success) throw new Error(`Unknown editorial role "${roleComment[1]}" (line ${sourceLine})`);
+        const nextToken = tokens[index + 1];
+        if (nested || ctx.mode !== "a4" || nextToken?.type !== "heading_open" || nextToken.tag === "h1") {
+          throw new Error(`An editorial-role comment must precede a top-level A4 section heading (H2–H6) (line ${sourceLine})`);
+        }
+        const heading = blockAt(tokens, index + 1, ctx, false);
+        if (heading?.node?.type === "heading") {
+          heading.node.sectionRole = role.data;
+          return { ...heading, sourceEnd: nextToken.map?.[1] };
+        }
+      }
       if (!PAGEBREAK_COMMENT.test(token.content.trim())) return { next: index + 1 };
       if (nested || ctx.mode === "deck") {
         throw new Error(`A page-break comment cannot be used ${nested ? "inside a list item" : "in a deck document; a heading starts a new slide"} (line ${line})`);
@@ -752,6 +772,7 @@ export function parseMarkdownWithSources(markdown: string, options: MarkdownPars
   const mode = options.mode ?? frontmatter.mode ?? "a4";
   const ctx: ParseContext = {
     md,
+    lineOffset,
     mode: (["a4", "deck"] as const).find((candidate) => candidate === mode) ?? "a4",
     nextId: (type: string) => `${type}-${String(++sequence).padStart(4, "0")}`,
   };
@@ -767,7 +788,7 @@ export function parseMarkdownWithSources(markdown: string, options: MarkdownPars
     if (parsed.node) {
       children.push(parsed.node);
       const range = tokens[index].map;
-      if (range) lines.set(parsed.node, [range[0] + lineOffset + 1, range[1] + lineOffset]);
+      if (range) lines.set(parsed.node, [range[0] + lineOffset + 1, (parsed.sourceEnd ?? range[1]) + lineOffset]);
     }
     index = parsed.next;
   }

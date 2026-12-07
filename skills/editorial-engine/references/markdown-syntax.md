@@ -1,6 +1,6 @@
 # Markdown 语法与 AST 契约
 
-本文件只记录 `packages/layout-engine/src/markdown.ts` 与 `packages/semantic-schema/src/schema.ts` 实际实现的能力。解析器基于 markdown-it 15，`html: true`（只用来丢弃注释、识别 `<br>`，并拒绝其余原始 HTML）、`linkify: true`、`typographer: false`、`breaks: false`。
+本文件只记录 `packages/layout-engine/src/markdown.ts` 与 `packages/semantic-schema/src/schema.ts` 实际实现的能力。解析器基于 markdown-it 15，`html: true`（读取约定标记、丢弃普通注释、识别 `<br>`，并拒绝其余原始 HTML）、`linkify: true`、`typographer: false`、`breaks: false`。
 
 ## 解析入口与稳定 ID
 
@@ -47,7 +47,7 @@ language: zh
 
 - 相邻的 run 之间不插入空格：源文里有的空格在 `text` run 内，没有的就是没有。
 - `~~删除线~~` 不解析，`~~` 标记原样保留为普通文字。
-- HTML 注释被丢弃。单独成段的 `<!-- pagebreak -->`（也接受 `page-break`、`page break`、`newpage`、`new page`）生成 `pagebreak` 节点，从新的一页继续；Deck 文档和列表项内不允许，会报错。
+- 普通 HTML 注释会被丢弃。单独成段的 `<!-- pagebreak -->`（也接受 `page-break`、`page break`、`newpage`、`new page`）生成 `pagebreak` 节点，从新的一页继续；Deck 文档和列表项内不允许，会报错。
 - 其余原始 HTML（如 `<div>`、`<b>`）会报 `Raw HTML is not supported (行号)`，不会被当作普通文字印出来；要展示标签请用代码跨度或代码块。
 - 裸 URL 会被 `linkify` 转成 link run，但离线编译不会访问链接。
 - 脚注语法不受支持：`x[^1]` 与 `[^1]: 说明` 会被解析成指向 `说明` 的链接，请不要使用。
@@ -67,6 +67,26 @@ language: zh
 - 文档中间的 H1 永远是普通章节标题，不会被拿去当标题。
 - Deck 中 H1/H2 都会开启新幻灯片。
 - `文字` 下一行写 `---` 会变成二级标题，而不是分隔线。
+
+#### 知识读物的章节角色
+
+在 A4 稿件的顶层 H2–H6 前单独写一行 `editorial-role` 注释。行内或引用块内的注释按普通注释处理。标记保存为标题的 `sectionRole` 字段，知识读物模板用它决定排法，PDF 保留原题名。未标注的标题仍按已有的常用名称匹配。
+
+```markdown
+<!-- editorial-role: deliverable -->
+## 最终应提交什么
+
+一份简明的交接记录。
+
+<!-- editorial-role: acceptance-criteria -->
+## 如何判定完成
+
+接班人能找到原始证据。
+```
+
+- `actions` 用于该节的行动清单，列表可以使用无序项目符号。
+- `deliverable` 和 `acceptance-criteria` 对应产出和完成标准。标题简短、同级相邻且各含一段短文时可排为双栏，其余情况按源顺序排在正文中。
+- 角色名写错，或注释后没有对应的顶层 A4 小节标题时，解析会提示行号。
 
 ### 段落
 
@@ -110,7 +130,7 @@ language: zh
 
 - 必须有表头行与分隔行；表头进入 `headers`，数据行进入 `rows`。
 - 对齐标记（`:--`、`--:`）会被忽略；单元格内格式被压平为纯文本。
-- `table.widths` 是 AST 字段，Markdown 无法设置。
+- 普通 A4 表格按表头和单元格内容推断默认列宽，再按实际字体和可用宽度验证窄列能否容纳文字。各列内容相近或窄列放不下时采用等宽。通过 AST 设置 `table.widths` 可指定相对列宽，优先使用该值。
 
 ### 引用与署名
 

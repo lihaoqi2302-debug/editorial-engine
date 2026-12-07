@@ -3,6 +3,7 @@ import { z } from "zod";
 export const editorialModeSchema = z.enum(["a4", "deck"]);
 export const editorialThemeSchema = z.enum(["paper", "swiss", "dark"]);
 export const editorialTemplateSchema = z.enum(["knowledge-book"]);
+export const editorialSectionRoleSchema = z.enum(["actions", "deliverable", "acceptance-criteria"]);
 
 const typstLengthSchema = z.string().regex(/^\d+(?:\.\d+)?(?:%|mm|cm|pt)$/, "Length must use %, mm, cm or pt");
 const advancedFitSchema = z.enum(["cover", "contain", "stretch"]);
@@ -76,6 +77,7 @@ export const editorialNodeSchema = z.discriminatedUnion("type", [
     type: z.literal("heading"),
     depth: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
     runs: z.array(inlineRunSchema),
+    sectionRole: editorialSectionRoleSchema.optional(),
     continuation: z.object({
       of: z.string().min(1),
       part: z.number().int().positive(),
@@ -244,6 +246,7 @@ export const editorialDocumentSchema = z.object({
 });
 
 export type EditorialMode = z.infer<typeof editorialModeSchema>;
+export type EditorialSectionRole = z.infer<typeof editorialSectionRoleSchema>;
 export type EditorialTemplate = z.infer<typeof editorialTemplateSchema>;
 export type EditorialTheme = z.infer<typeof editorialThemeSchema>;
 export type InlineRun = z.infer<typeof inlineRunSchema>;

@@ -29,7 +29,11 @@ npm run --silent render -- --list-templates
 npm run render -- --input examples/knowledge-book.md --template knowledge-book --output dist/knowledge-book.pdf
 ```
 
-在 Markdown front matter 中写 `template: knowledge-book` 也可启用。修订项目导入使用相同的 `--template` 参数，改稿和恢复时继续沿用。主题仍可从 `paper`、`swiss`、`dark` 选择。渲染结果的 `templatePlan` 列出各版式及对应源节点，便于核对自动编排。MCP 可调用 `list_editorial_templates`，渲染或导入时传入 `template`。
+在 Markdown front matter 中写 `template: knowledge-book` 也可启用。修订项目导入使用相同的 `--template` 参数，改稿和恢复时继续沿用。主题仍可从 `paper`、`swiss`、`dark` 选择。渲染结果的 `templatePlan` 列出各版式及对应源节点，便于核对自动编排。
+
+自定义标题可通过前置注释声明章节角色，例如 `<!-- editorial-role: deliverable -->`，让模板仍按产出排版。普通 A4 表格会在内容明显不均时给长说明列更多宽度，AST 中的 `table.widths` 可指定各列比例。
+
+MCP 可调用 `list_editorial_templates`，渲染或导入时传入 `template`。
 
 ## 校改与签发
 

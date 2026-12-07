@@ -123,31 +123,44 @@
   )
 }
 
-#let editorial-table(headers, rows, widths: none, theme: "paper", id: none) = {
+#let editorial-table(headers, rows, widths: none, suggested-widths: none, theme: "paper", id: none) = {
   let t = editorial-themes.at(theme)
-  let columns = if widths == none {
-    (1fr,) * headers.len()
-  } else {
-    widths.map(width => width * 1fr)
-  }
-  table(
-    columns: columns,
+  let inset = 2.2mm
+  let header-text(value) = text(size: 9pt, weight: "bold", fill: t.ink, value)
+  let cell-text(value) = text(size: 9pt, fill: t.ink, value)
+  let draw(selected) = table(
+    columns: if selected == none { (1fr,) * headers.len() } else { selected.map(width => width * 1fr) },
     column-gutter: 0mm,
     row-gutter: 0mm,
     stroke: none,
-    inset: (x: 2.2mm, y: 1.8mm),
+    inset: (x: inset, y: 1.8mm),
     table.hline(y: 0, stroke: 1.5pt + t.ink),
     table.header(..headers.enumerate().map(((index, header)) => {
-      let label = text(size: 9pt, weight: "bold", fill: t.ink, header)
+      let label = header-text(header)
       if id != none and index == 0 { editorial-a4-marker(id, "table-header") + label } else { label }
     })),
     table.hline(y: 1, stroke: 0.9pt + t.ink),
     ..rows.map(row => row.enumerate().map(((index, cell)) => {
-      let value = text(size: 9pt, fill: t.ink, cell)
+      let value = cell-text(cell)
       if id != none and index == 0 { editorial-a4-marker(id, "table-row") + value } else { value }
     })).flatten(),
     table.hline(y: rows.len() + 1, stroke: 1.5pt + t.ink),
   )
+  if widths != none or suggested-widths == none {
+    draw(widths)
+  } else {
+    layout(size => {
+      let total = suggested-widths.sum()
+      // A column may shrink only if its cells fit the reduced width at their actual font size.
+      let fits = suggested-widths.enumerate().all(((index, weight)) => {
+        if weight * headers.len() >= total { return true }
+        let available = size.width * (weight / total) - 2 * inset
+        let header-fits = measure(header-text(headers.at(index))).width <= available
+        header-fits and rows.all(row => measure(cell-text(row.at(index, default: ""))).width <= available)
+      })
+      draw(if fits { suggested-widths } else { none })
+    })
+  }
 }
 
 #let editorial-slide-title-width(layout) = if layout == "evidence" {
