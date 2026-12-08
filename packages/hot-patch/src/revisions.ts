@@ -419,7 +419,8 @@ export class RevisionService {
         .map((node) => node.id);
       const previews = rendered.previewPaths.map((path) => basename(path));
       const pages = comparePages(previous, staging, previews);
-      const visualPages = [...pages.changed, ...pages.added, ...pages.removed].sort((a, b) => a - b);
+      const diagnosticPages = [...critic.errors, ...critic.warnings].flatMap(issue => issue.page && issue.page <= previews.length ? [issue.page] : []);
+      const visualPages = [...new Set([...pages.changed, ...pages.added, ...pages.removed, ...diagnosticPages])].sort((a, b) => a - b);
       const revisedNodes = new Map([...nodesOf(document.children)].map((node) => [node.id, node]));
       const proof = renderProof({
         title: document.title, revision, archive: state.archive, previous: parent?.revision,

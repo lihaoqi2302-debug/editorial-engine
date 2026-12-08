@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { reportLayoutPath, reportLayoutSchema, reportLayoutTargets, type ReportImageGeometry, type ReportLayout } from "@editorial/layout-engine";
 import type { EditorialDocument } from "@editorial/semantic-schema";
 import type { CriticCheck } from "./critic.ts";
+import { checkFrames, region, PT_PER_MM, type MeasuredFrame } from "./frame-check.ts";
 
 export interface A4TableCoverage {
   nodeId: string;
@@ -54,16 +55,18 @@ export function checkA4Layout(document: EditorialDocument, pdfPath: string | und
     return { metrics, imagePages, imagePlacements };
   }
   metrics.status = "complete";
+  const frames: MeasuredFrame[] = [];
   const byPage = (a: number, b: number) => a - b;
   const tables = new Map<string, { rows: Set<number>; headers: Set<number> }>();
   const notes = new Map<string, { start?: ReportLayout["markers"][number]; end?: ReportLayout["markers"][number] }>();
-  const addError = (id: string, nodeId: string, page: number, message: string) => {
-    errors.push({ id: `a4-${id}-${nodeId}-${page}`, nodeId, page, status: "error", message: `第 ${page} 页 ${message}` });
+  const addError = (id: string, nodeId: string, page: number, message: string, location?: CriticCheck["region"], relatedNodeId?: string) => {
+    errors.push({ id: `a4-${id}-${nodeId}-${page}`, nodeId, page, ...(location && { region: location }), ...(relatedNodeId && { relatedNodeId }), status: "error", message: `第 ${page} 页 ${message}` });
   };
 
   for (const marker of layout.markers) {
     const { id, kind, page } = marker;
     switch (kind) {
+      case "frame": frames.push(marker); break;
       case "image": {
         const key = marker.source ? imagePageKey(id, marker.source) : id;
         if (!imagePages.has(key)) imagePages.set(key, page);
@@ -77,7 +80,8 @@ export function checkA4Layout(document: EditorialDocument, pdfPath: string | und
       case "feature-text":
         metrics.featurePanes += 1;
         if (marker.height > marker.available + TOLERANCE_PT) {
-          addError("feature-overflow", id, page, `图文跨页的文本栏超出 ${(marker.height - marker.available).toFixed(1)} pt`);
+          addError("feature-overflow", id, page, `图文跨页的文本栏超出 ${(marker.height - marker.available).toFixed(1)} pt`,
+            marker.x !== undefined && marker.width ? region({ x: marker.x, y: marker.y + marker.available, width: marker.width, height: marker.height - marker.available }) : undefined);
         }
         break;
       case "table-header":
@@ -98,6 +102,7 @@ export function checkA4Layout(document: EditorialDocument, pdfPath: string | und
     }
   }
 
+  errors.push(...checkFrames(frames));
   for (const [nodeId, { rows, headers }] of tables) {
     for (const page of rows) {
       if (!headers.has(page)) addError("table-header", nodeId, page, "跨页表格缺少表头");
@@ -108,7 +113,7 @@ export function checkA4Layout(document: EditorialDocument, pdfPath: string | und
   metrics.notes = notes.size;
   const sortedNotes = [...notes.values()].sort((a, b) =>
     (a.start?.page ?? 0) - (b.start?.page ?? 0) || (a.start?.y ?? 0) - (b.start?.y ?? 0));
-  let previousEnd: { page: number; y: number } | undefined;
+  let previousEnd: { id: string; page: number; y: number } | undefined;
   for (const { start, end } of sortedNotes) {
     if (!start || !end) {
       const marker = (start ?? end)!;
@@ -118,7 +123,7 @@ export function checkA4Layout(document: EditorialDocument, pdfPath: string | und
     if (end.y > PAGE_BOTTOM + TOLERANCE_PT) addError("note-bounds", end.id, end.page, "边注越过页底安全区");
     if (previousEnd && (start.page < previousEnd.page
       || (start.page === previousEnd.page && start.y + TOLERANCE_PT < previousEnd.y))) {
-      addError("note-overlap", start.id, start.page, "边注与上一条边注重叠");
+      addError("note-overlap", start.id, start.page, "边注与上一条边注重叠", start.x !== undefined && start.page === previousEnd.page ? region({ x: start.x, y: start.y, width: 34 * PT_PER_MM, height: Math.max(0, Math.min(previousEnd.y, end.page === start.page ? end.y : previousEnd.y) - start.y) }) : undefined, previousEnd.id);
     }
     if (!previousEnd || end.page > previousEnd.page || (end.page === previousEnd.page && end.y > previousEnd.y)) {
       previousEnd = end;

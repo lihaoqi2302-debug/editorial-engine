@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { textFromRuns } from "@editorial/semantic-schema";
@@ -429,11 +429,17 @@ test("a render owns every preview of its output, whichever document id wrote the
   // it only names pages of its own output.
   const neighboursPreview = expectedPreviewPath(neighbour, "preview-owner-neighbour", 9);
   writeFileSync(orphan, "stale");
+  const old = new Date(Date.now() - 10 * 60_000);
+  utimesSync(orphan, old, old);
+  const pending = resolve(root, ".editorial/test-output/preview-pending-0123456789ae-page-1.png");
+  writeFileSync(pending, "fresh neighbour page whose PDF is not yet published");
   writeFileSync(neighboursPreview, "another page of the neighbour");
   const fourth = render("## 一页\n\n改\n\n## 二页\n\n乙\n\n## 三页\n\n丙", "preview-owner-second", true);
   assert.equal(fourth.previewPaths.length, 3);
   assert.equal(existsSync(orphan), false, "a preview without a PDF is swept");
   assert.equal(existsSync(neighboursPreview), true, "a preview of a PDF that still exists is not this render's to remove");
+  assert.ok(existsSync(pending), "a neighbour preview survives the PDF publication window");
+  unlinkSync(pending);
   unlinkSync(neighboursPreview);
   cleanupPreviewArtifacts(other);
 });

@@ -360,9 +360,6 @@
   }
   block(width: width, breakable: false, {
     let measured = report-image != none and report-image.at("raster", default: false)
-    if report-image != none and not measured {
-      editorial-a4-marker(report-image.node-id, "image", details: (source: report-image.source))
-    }
     // The outer box, not the decoded image's aspect ratio, owns the geometry.
     box(
       width: 100%,
@@ -371,9 +368,15 @@
       inset: inset,
       clip: true,
       fill: if fit == "stretch" { background } else { none },
-      if measured {
+      if report-image != none {
         layout(size => {
-          editorial-image-geometry(report-image, src, size, fit: fit)
+          // Zero-extent pin at the viewport origin: never infer it from a figure label
+          // (which can point at the caption). The intended "cover" crop is not an error.
+          place(top + left, editorial-a4-marker(report-image.node-id, "frame", details: (
+            width: size.width.pt(), height: size.height.pt(),
+          )))
+          if measured { editorial-image-geometry(report-image, src, size, fit: fit) }
+          else { editorial-a4-marker(report-image.node-id, "image", details: (source: report-image.source)) }
           artwork
         })
       } else { artwork },
@@ -430,7 +433,7 @@
     if id != none {
       context {
         let used = measure(copy, width: text-width).height
-        editorial-a4-marker(id, "feature-text", details: (height: used.pt(), available: pane-height.pt()))
+        place(top + left, editorial-a4-marker(id, "feature-text", details: (width: text-width.pt(), height: used.pt(), available: pane-height.pt())))
       }
     }
     copy

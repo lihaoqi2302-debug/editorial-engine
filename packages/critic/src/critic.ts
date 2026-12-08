@@ -26,6 +26,9 @@ export interface CriticCheck {
   id: string;
   nodeId?: string;
   page?: number;
+  relatedNodeId?: string;
+  /** Physical page coordinates in points, origin top-left; extent can be outside the sheet. */
+  region?: { x: number; y: number; width: number; height: number; pageWidth: number; pageHeight: number };
   status: "pass" | "warn" | "error" | "info";
   message: string;
 }

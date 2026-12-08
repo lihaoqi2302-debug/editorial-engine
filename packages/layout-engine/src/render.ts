@@ -409,8 +409,12 @@ function forEachOutputPreview(
     if (!match) continue;
     if (match[2] === current) {
       if (keep && match[1] === keep.documentId && Number(match[3]) <= keep.maxPage) continue;
-    } else if (live.has(match[2])) {
-      continue;
+    } else {
+      if (live.has(match[2])) continue;
+      // Another process publishes its fresh previews before renaming its PDF. Its
+      // pages must not be mistaken for an orphan during that short transaction.
+      const stat = statSync(resolve(directory, name), { throwIfNoEntry: false });
+      if (!stat || Date.now() - stat.mtimeMs < 5 * 60_000) continue;
     }
     remove(resolve(directory, name));
   }

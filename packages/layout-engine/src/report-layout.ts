@@ -60,7 +60,7 @@ export const reportLayoutQuery = `{
       id: anchor.id,
       kind: if anchor.at("end", default: false) { "note-end" } else { "note-start" },
       page: anchor.page,
-      y: anchor.position.y.pt(),
+      x: anchor.position.x.pt(), y: anchor.position.y.pt(),
     )
   })
   let prefix = "editorial-a4-image:"
@@ -71,7 +71,7 @@ export const reportLayoutQuery = `{
   markers + notes + images
 }`;
 
-const position = { id: z.string(), page: z.number().int().positive(), y: z.number().finite() };
+const position = { id: z.string(), page: z.number().int().positive(), x: z.number().finite().optional(), y: z.number().finite() };
 const imageGeometrySchema = z.object({
   widthPt: z.number().finite().positive(),
   heightPt: z.number().finite().positive(),
@@ -81,6 +81,7 @@ const imageGeometrySchema = z.object({
 export type ReportImageGeometry = z.infer<typeof imageGeometrySchema>;
 
 const markerSchema = z.discriminatedUnion("kind", [
+  z.object({ ...position, kind: z.literal("frame"), x: z.number().finite(), width: z.number().finite().positive(), height: z.number().finite().positive() }),
   z.object({
     ...position,
     kind: z.enum(["image", "table-header", "table-row", "note-start", "note-end"]),
@@ -88,7 +89,7 @@ const markerSchema = z.discriminatedUnion("kind", [
     geometry: imageGeometrySchema.optional(),
   }),
   z.object({
-    ...position, kind: z.literal("feature-text"),
+    ...position, kind: z.literal("feature-text"), width: z.number().finite().positive().optional(),
     height: z.number().finite().nonnegative(), available: z.number().finite().nonnegative(),
   }),
 ]);

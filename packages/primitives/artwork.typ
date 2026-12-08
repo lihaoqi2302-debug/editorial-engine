@@ -1,7 +1,7 @@
 // Markers have zero extent. The critic reads these from the same source as the PDF.
 #let editorial-a4-marker(id, kind, details: (:)) = context {
   let pos = here().position()
-  [#metadata((id: id, kind: kind, page: pos.page, y: pos.y.pt(), ..details)) <editorial-a4-layout>]
+  [#metadata((id: id, kind: kind, page: pos.page, x: pos.x.pt(), y: pos.y.pt(), ..details)) <editorial-a4-layout>]
 }
 
 // Capture the fitted viewport alongside its visible artwork.
