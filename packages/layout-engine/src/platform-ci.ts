@@ -23,7 +23,7 @@ function localRunner(): Runner {
 }
 const sha=(bytes:Buffer)=>createHash("sha256").update(bytes).digest("hex");
 
-export const sourceInputs = ["package.json","package-lock.json","tsconfig.json","packages","examples","fonts","vendor","benchmarks/corpus","benchmarks/quality-corpus","benchmarks/a4-quality-corpus",".github/workflows"] as const;
+export const sourceInputs = ["package.json","package-lock.json",".npmrc","tsconfig.json","packages","examples","fonts","vendor","benchmarks/corpus","benchmarks/quality-corpus","benchmarks/a4-quality-corpus",".github/workflows"] as const;
 function fingerprint(root:string) {
   const files:{path:string;sha256:string}[]=[];
   function walk(rel:string):void {

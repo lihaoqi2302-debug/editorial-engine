@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { gate, type Provenance } from "../src/platform-ci.ts";
+import { gate, sourceInputs, type Provenance } from "../src/platform-ci.ts";
+import { projectRootFromModule } from "../src/render.ts";
 import { createManifest } from "../src/pixel-check.ts";
 
 const names=["report","deck","technical-validation","proposal-pilot","knowledge-chapters","qa-oversized-artwork"];
@@ -31,4 +32,15 @@ test("release gate rejects missing OS, duplicate OS, mismatched sources and stal
   assert.equal(gate(a,b,output).status,"incomplete","manifest no longer matches downloaded bytes");
   writeFileSync(resolve(b,"manifest.json"),JSON.stringify(createManifest(resolve(b,"files"),"ubuntu")));
   assert.equal(gate(a,b,output).status,"failed","different validly manifested PDF must fail, not be silently accepted");
+});
+
+test("the project npm registry routing is covered by release provenance", () => {
+  assert.ok(sourceInputs.some((path: string) => path === ".npmrc"), "npm download routing changes must affect the release source fingerprint");
+  const config = readFileSync(resolve(projectRootFromModule(), ".npmrc"), "utf8");
+  const settings = config.split(/\r?\n/).map((line) => line.trim())
+    .filter((line) => line && !/^[#;]/.test(line)).sort();
+  assert.deepEqual(settings, [
+    "registry=https://registry.npmjs.org/",
+    "replace-registry-host=registry.npmmirror.com",
+  ]);
 });

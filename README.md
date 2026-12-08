@@ -11,6 +11,14 @@ npm ci
 npm run render:all
 ```
 
+`npm ci` 默认从 npm 官方仓库下载。项目的 `.npmrc` 只把锁文件中历史的 `registry.npmmirror.com` 下载地址映射到本次配置的仓库；安装版本与完整性校验仍以 `package-lock.json` 为准，锁文件不会重写。GitHub 验收和 `npm --prefix <安装目录> ci` 使用同一设置，发布溯源也会核验 `.npmrc`。
+
+若所在网络只允许访问镜像，可以显式选择该镜像，不必改全局配置。安装遇到下载或完整性错误时应停下来处理，不要改用 `npm install` 更新锁文件。
+
+```sh
+npm ci --registry=https://registry.npmmirror.com/
+```
+
 `dist/report.pdf` 是 A4 长文样张，`dist/deck.pdf` 是宽屏样张。同目录有 PDF、逐页 PNG、语义 AST 和适用的测量数据。
 
 ```sh
