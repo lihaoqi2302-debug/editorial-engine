@@ -1,13 +1,17 @@
 # Cross-platform render validation
 
-`pixel-check.yml` renders the same two example documents on `windows-latest` and `ubuntu-latest`. Each matrix job independently runs `npm ci`, typechecking, all tests, and `npm run render:all`, then uploads:
+The `pixel-check` workflow runs `npm ci` and `npm run verify` independently on Windows and Ubuntu, then renders six documents in fresh directories. Included: report, deck, both professional templates, the three-chapter reader and a deliberately oversized frame. A dependent job downloads both manifests **and** PDFs/PNGs. It rejects missing inputs, wrong OS, different commit/source, fonts, compiler or Node major, missing documents, and stale file hashes. Both sets of previews and the comparison JSON are downloadable Actions artifacts.
 
-- `pixel-hashes-<os>`: SHA-256 manifest of every PDF and PNG below `dist`, plus a `not-run` comparison report.
-- `rendered-output-<os>`: the actual PDF and PNG files.
+PDF equality uses strict SHA-256. Differing PNGs must have at least 99.5% identical RGBA pixels and maximum per-channel difference of 8. Every accepted non-identical PNG retains the measured explanation. Local runs are not hosted Actions runs; publishing remains separate.
 
-The workflow does **not** compare the two operating systems. Matrix jobs cannot directly read one another's artifacts, so a real comparison needs a later job using `actions/download-artifact` (with appropriate job dependencies), or the manual procedure below. A single-platform report is always `not-run`; it must never be presented as a pass.
+```sh
+# On each OS, from identical clean sources after npm ci and npm run verify:
+node --experimental-strip-types packages/layout-engine/src/platform-ci.ts bundle .editorial/release-bundle
+# Once both bundles arrive:
+node --experimental-strip-types packages/layout-engine/src/platform-ci.ts compare /path/windows /path/ubuntu comparison.json
+```
 
-The step that records the `not-run` report runs with `continue-on-error: true`: the tool exits 1 for such a report on purpose, and without that setting the step failed and the job never reached its upload steps. The workflow has still never been run on a remote runner.
+For a private source-only transfer, `platform-ci.ts snapshot out/release-source.json` records the committed inputs and SHA-256. Export only the listed paths and this manifest with `git archive`; verify the archive SHA-256 outside the archive before extraction. A no-Git checkout accepts that manifest only if all declared inputs match. A single platform is never a cross-platform pass.
 
 ## CLI
 

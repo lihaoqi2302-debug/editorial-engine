@@ -1,9 +1,7 @@
 name: pixel-check
-
-on:
-  push:
-  pull_request:
-  workflow_dispatch:
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
 
 jobs:
   render:
@@ -22,30 +20,47 @@ jobs:
         with:
           typst-version: 0.15.1
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run render:all
-      - name: Record deterministic artifact hashes
-        run: node --experimental-strip-types packages/layout-engine/src/pixel-check.ts --write dist --root dist --platform ${{ matrix.os }} --output benchmarks/platforms/${{ matrix.os }}/manifest.json
-      - name: Record that cross-platform comparison is not run
-        # The tool exits 1 for a single-platform report on purpose: "not-run" must never pass
-        # as a verdict. The report itself is what this step is after, so the exit code is not
-        # a failure of the job. Without this line the step failed and nothing was uploaded.
-        continue-on-error: true
-        run: node --experimental-strip-types packages/layout-engine/src/pixel-check.ts benchmarks/platforms/${{ matrix.os }}/manifest.json --root dist --output benchmarks/platforms/${{ matrix.os }}/comparison.json
-      - name: Upload hashes and comparison status
-        uses: actions/upload-artifact@v4
+      - name: Run all tests and quality corpora independently
+        run: npm run verify
+      - name: Render six documents and fingerprint source, fonts and actual files
+        run: node --experimental-strip-types packages/layout-engine/src/platform-ci.ts bundle .editorial/release-bundle
+      - uses: actions/upload-artifact@v4
         with:
-          name: pixel-hashes-${{ matrix.os }}
-          path: |
-            benchmarks/platforms/${{ matrix.os }}/manifest.json
-            benchmarks/platforms/${{ matrix.os }}/comparison.json
+          name: release-${{ matrix.os }}
+          include-hidden-files: true
           if-no-files-found: error
-      - name: Upload rendered PNG and PDF artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: rendered-output-${{ matrix.os }}
           path: |
-            dist/*.png
-            dist/*.pdf
+            .editorial/release-bundle/manifest.json
+            .editorial/release-bundle/provenance.json
+            .editorial/release-bundle/pages.json
+            .editorial/release-bundle/files/
+
+  compare:
+    needs: render
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: release-windows-latest
+          path: inputs/windows
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: release-ubuntu-latest
+          path: inputs/ubuntu
+      - name: Compare genuine two-platform artifacts (missing input fails closed)
+        run: node --experimental-strip-types packages/layout-engine/src/platform-ci.ts compare inputs/windows inputs/ubuntu comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-ubuntu-comparison
+          path: comparison.json
           if-no-files-found: error

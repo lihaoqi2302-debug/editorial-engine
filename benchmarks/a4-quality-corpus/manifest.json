@@ -42,6 +42,7 @@
     {"id":"proposal-pilot","mode":"a4","path":"../../examples/proposal-pilot.md"},
     {"id":"proposal-proof","mode":"a4","path":"../../examples/proposal-proof.md"},
     {"id":"proposal-platform","mode":"a4","path":"../../examples/proposal-platform.md"},
-    {"id":"knowledge-chapters","mode":"a4","path":"../../examples/knowledge-chapters.md"}
+    {"id":"knowledge-chapters","mode":"a4","path":"../../examples/knowledge-chapters.md"},
+    {"id":"oversized-artwork","mode":"a4","path":"../../examples/qa-oversized-artwork.md","expectedDirectPass":false,"expectedDiagnostic":{"idPrefix":"a4-frame-clipped-","page":3}}
   ]
 }
