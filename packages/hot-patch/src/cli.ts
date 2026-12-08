@@ -7,7 +7,7 @@ import { editorialModeSchema, editorialThemeSchema, editorialTemplateSchema } fr
 import { RevisionService } from "./revisions.ts";
 
 const usage = `Editorial Engine revision workflow
-  npm run --silent editorial -- import  --id ID --input manuscript.md [--mode a4|deck] [--theme paper|swiss|dark] [--template knowledge-book]
+  npm run --silent editorial -- import  --id ID --input manuscript.md [--mode a4|deck] [--theme paper|swiss|dark] [--template knowledge-book|technical-report|project-proposal]
   npm run --silent editorial -- status  --id ID
   npm run --silent editorial -- show    --id ID [--revision REV]
   npm run --silent editorial -- patch   --id ID --base REV --node NODE --patch edits.json [--request ID]

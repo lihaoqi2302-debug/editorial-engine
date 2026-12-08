@@ -98,3 +98,20 @@ npm run --silent editorial -- publish --id my-document --revision r-0001
 ```
 
 `review` 返回带人工确认记录的新版 `proofPath`；旧版校样不改写。记录绑定修订、页码和实际预览摘要，不提供身份认证。只有同一页码、预览内容逐字节不变的页才可沿用上版登记；新增或变动页必须重新确认。已经签发的旧版本保持原状态。CLI 和 MCP 的同一签发门禁均拒绝未确认页或阻断项，请勿把测试账号或模型检查当作人工签名。
+
+### 整文模板与内部试刊原稿
+
+| 模板 | 建议材料 | 版面行为 |
+| --- | --- | --- |
+| `technical-report` | 方法、结果、长表、图注与附录 | 紧凑题头、可跨页表格、固定顺序的证据章节 |
+| `project-proposal` | 里程碑、预算、交付与验收 | 突出关键关口，保留正文原顺序与标题 |
+| `knowledge-book` | 连贯的多章读物 | 用 `chapter` 明示章首；从第二章起换页，每章正文有导语 |
+
+在 Front Matter 设置 `template: technical-report`，或使用 `--template`。在 H2–H6 标题前用 `<!-- editorial-role: budget -->` 等明示章节角色，编辑改题名后仍有效。没指明时只对少量**完全匹配**的常见标题使用专门版式；不适用的角色保留原始通栏标题。新模板在 `templatePlan.entries[].reason` 解释采用及回退理由。
+
+六份内部工程实稿：`examples/technical-{validation,geometry,signing}.md`、`examples/proposal-{pilot,proof,platform}.md`。额外的三章读物是 `examples/knowledge-chapters.md`。这些稿为本项目试刊新编；实测表来自 566989f 在 Windows 的真实结果，提案的投入明确为估算。它们不是外部客户的委托稿，也不宣称第三方授权或客户人工签发。未提供外部稿时，不用公开他人文书充数。
+
+```sh
+npm run --silent render -- --input examples/technical-validation.md --output dist/technical-validation.pdf
+npm run --silent render -- --input examples/proposal-pilot.md --output dist/proposal-pilot.pdf
+```

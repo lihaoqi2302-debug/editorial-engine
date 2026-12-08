@@ -2,6 +2,7 @@ import { CETZ_IMPORT, renderCetzFlow } from "@editorial/charts";
 import {
   listItemBlocks,
   listItemRuns,
+  nodeText,
   type EditorialDocument,
   type EditorialNode,
   type InlineRun,
@@ -9,7 +10,7 @@ import {
   type MarginaliaBlock,
 } from "@editorial/semantic-schema";
 import { assertRenderableText } from "./markdown.ts";
-import { planKnowledgeBook } from "./templates.ts";
+import { planKnowledgeBook, planProfessional, proLabels } from "./templates.ts";
 
 export interface TypstRenderOptions {
   tokensPath: string;
@@ -183,9 +184,21 @@ function inferTableWidths(headers: string[], rows: string[][]): number[] | undef
   return widest >= 24 && widest >= 2 * Math.min(...weights) ? weights : undefined;
 }
 
-function renderTable(headers: string[], rows: string[][], widths: number[] | undefined, theme: string, id?: string): string {
+function professionalTableWidths(headers: string[], rows: string[][]): number[] | undefined {
+  if (headers.length < 4 || rows.length < 3) return undefined;
+  const numeric = headers.map((_,i) => rows.every(row => /^[+-]?\d+(?:[.,]\d+)?%?$/.test((row[i] ?? "").trim())));
+  if (numeric.filter(Boolean).length < 2) return undefined;
+  const demand = (s:string) => Array.from(s.trim()).reduce((sum,c) => sum + (FULL_WIDTH_GLYPH.test(c) ? 2 : 1),0);
+  return headers.map((h,i) => {
+    let max = demand(h);
+    for (const row of rows) { max = Math.max(max,demand(row[i] ?? "")); if (max >= 34) break; }
+    return Math.max(6, Math.min(36, 2 + max));
+  });
+}
+
+function renderTable(headers: string[], rows: string[][], widths: number[] | undefined, theme: string, id?: string, professional = false): string {
   const renderedRows = typstTuple(rows.map(typstArray));
-  const suggested = widths === undefined && id !== undefined ? inferTableWidths(headers, rows) : undefined;
+  const suggested = widths === undefined && id !== undefined ? ((professional ? professionalTableWidths(headers,rows) : undefined) ?? inferTableWidths(headers, rows)) : undefined;
   const widthArg = widths ? `widths: ${typstTuple(widths.map(String))},` :
     suggested ? `suggested-widths: ${typstTuple(suggested.map(String))},` : "";
   return `#editorial-table(${typstArray(headers)}, ${renderedRows}, ${widthArg} theme: ${typstString(theme)}${id === undefined ? "" : `, id: ${typstString(id)}`})`;
@@ -270,7 +283,7 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
   if (document.mode === "deck" && isAdvancedLayoutNode(node)) {
     throw new Error(`Advanced layout node ${node.id} (${node.type}) is only supported in a4 documents`);
   }
-  if (document.mode === "a4") options = { ...options, reportNodeId: node.id, bookArtwork: document.template === "knowledge-book" };
+  if (document.mode === "a4") options = { ...options, reportNodeId: node.id, bookArtwork: !!document.template };
   const theme = typstString(document.theme);
   const themeDict = `editorial-themes.at(${theme})`;
   switch (node.type) {
@@ -288,7 +301,8 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
     case "code":
       return `#block(width: 100%, inset: 3mm, fill: ${themeDict}.surface, radius: 2mm, raw(${typstString(node.text)}, block: true))`;
     case "table":
-      return renderTable(node.headers, node.rows, node.widths, document.theme, document.mode === "a4" ? node.id : undefined);
+      return renderTable(node.headers, node.rows, node.widths, document.theme, document.mode === "a4" ? node.id : undefined,
+        document.template === "technical-report" || document.template === "project-proposal");
     case "image": {
       const usesWrapper = options.bookArtwork || (options.reportNodeId && isMeasuredRaster(node.src));
       const figure = `${artworkExpression(node.src, node.width ?? "88%", options.bookArtwork ? node.alt : "", options)}${usesWrapper ? ", kind: image" : ""}`;
@@ -317,7 +331,7 @@ function renderNode(node: EditorialNode, document: EditorialDocument, options: T
           : `#figure(${drawing})`;
       }
       const source = typstString(options.resolveDiagram(node));
-      const figure = document.template === "knowledge-book"
+      const figure = document.template
         ? `knowledge-book-artwork(${source}, width: 100%), kind: image`
         : node.kind === "flow"
           ? `image(${source}, width: 100%)`
@@ -498,8 +512,14 @@ function renderKnowledgeBook(document: EditorialDocument, options: TypstRenderOp
   const { marker, title, description } = bookTitle(document.title);
   const optional = (value: string | undefined) => value === undefined ? "none" : typstString(value);
   const chapter = `#knowledge-book-chapter(${typstString(joinWordsForDisplay(title))}, marker: ${optional(marker)}, description: ${optional(description && joinWordsForDisplay(description))}, subtitle: ${optional(document.subtitle)}, author: ${optional(document.author)}, theme: ${theme})`;
+  let seenChapter = false;
   const flow = planKnowledgeBook(document).map(({ role, nodes }) => {
     const rendered = nodes.map((node) => renderNode(node, document, options));
+    if (role === "chapter") {
+      const html = (seenChapter ? "#pagebreak(weak: true)\n\n" : "") + rendered[0];
+      seenChapter = true;
+      return html;
+    }
     if (role === "paired-outcomes") {
       return `#knowledge-book-outcomes([
 ${rendered.slice(0, 2).join("\n\n")}
@@ -646,6 +666,19 @@ function typstPreamble(document: EditorialDocument, options: TypstRenderOptions)
 }
 
 export function generateTypst(document: EditorialDocument, options: TypstRenderOptions): string {
+  if (document.template === "technical-report" || document.template === "project-proposal") {
+    const theme = typstString(document.theme), title = typstString(document.title);
+    const label = document.template === "technical-report" ? "技术报告" : "项目方案";
+    const section = (text: string) => typstString(joinWordsForDisplay(text));
+    const chapters = planProfessional(document).map(({role,nodes}) => {
+      const node = nodes[0], body = renderNode(node,document,options);
+      const tag = proLabels[role];
+      if (tag && node.type === "heading" && tag !== nodeText(node).trim()) return `#professional-heading(${section(tag)}, [${body}], theme: ${theme})`;
+      return isAdvancedLayoutNode(node) ? "#pagebreak(weak: true)\n\n" + body + "\n\n#pagebreak(weak: true)" : body;
+    });
+    const heading = `#professional-title(${section(document.title)}, ${section(label)}, subtitle: ${document.subtitle ? section(document.subtitle) : "none"}, author: ${document.author ? section(document.author) : "none"}, theme: ${theme})`;
+    return typstPreamble(document,options) + `\n#apply-knowledge-book(theme: ${theme}, language: ${typstString(document.language)}, running-title: ${title})[\n` + [heading,...chapters].join("\n\n") + "\n]\n";
+  }
   if (document.template === "knowledge-book") {
     const title = Array.from(document.title);
     const running = title.length > 32 ? title.slice(0, 32).join("") + "…" : document.title;

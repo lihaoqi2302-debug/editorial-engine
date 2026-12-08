@@ -35,6 +35,13 @@
       "id": "knowledge-book",
       "mode": "a4",
       "path": "../../examples/knowledge-book.md"
-    }
+    },
+    {"id":"technical-validation","mode":"a4","path":"../../examples/technical-validation.md"},
+    {"id":"technical-geometry","mode":"a4","path":"../../examples/technical-geometry.md"},
+    {"id":"technical-signing","mode":"a4","path":"../../examples/technical-signing.md"},
+    {"id":"proposal-pilot","mode":"a4","path":"../../examples/proposal-pilot.md"},
+    {"id":"proposal-proof","mode":"a4","path":"../../examples/proposal-proof.md"},
+    {"id":"proposal-platform","mode":"a4","path":"../../examples/proposal-platform.md"},
+    {"id":"knowledge-chapters","mode":"a4","path":"../../examples/knowledge-chapters.md"}
   ]
 }

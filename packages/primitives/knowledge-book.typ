@@ -116,3 +116,25 @@
   }
   drawing
 })
+
+// Professional documents use the same physical page, figure and table contracts as
+// the book. Use sticky, compact labels rather than locking an entire section to a page.
+#let professional-title(title, label, subtitle: none, author: none, theme: "paper") = {
+  let t = editorial-themes.at(theme)
+  block(width: 100%, below: 10pt, {
+    text(font: "Noto Sans SC", size: 9pt, weight: "bold", fill: t.accent, label)
+    v(4mm)
+    block(width: 100%, text(font: "Noto Sans SC", size: 25pt, weight: "bold", fill: t.ink, title))
+    if subtitle != none { v(2mm); text(size: 11pt, fill: t.muted, subtitle) }
+    if author != none { v(2mm); text(size: 9pt, fill: t.muted, author) }
+    v(4mm)
+    line(length: 100%, stroke: 1pt + t.rule)
+  })
+}
+#let professional-heading(label, body, theme: "paper") = {
+  let t = editorial-themes.at(theme)
+  block(width: 100%, sticky: true, above: 5pt, {
+    text(font: "Noto Sans SC", size: 8pt, weight: "bold", fill: t.accent, label)
+    body
+  })
+}

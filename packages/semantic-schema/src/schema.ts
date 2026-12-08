@@ -2,8 +2,8 @@ import { z } from "zod";
 
 export const editorialModeSchema = z.enum(["a4", "deck"]);
 export const editorialThemeSchema = z.enum(["paper", "swiss", "dark"]);
-export const editorialTemplateSchema = z.enum(["knowledge-book"]);
-export const editorialSectionRoleSchema = z.enum(["actions", "deliverable", "acceptance-criteria"]);
+export const editorialTemplateSchema = z.enum(["knowledge-book", "technical-report", "project-proposal"]);
+export const editorialSectionRoleSchema = z.enum(["actions", "deliverable", "acceptance-criteria", "chapter", "summary", "methods", "results", "appendix", "milestones", "budget", "risks"]);
 
 const typstLengthSchema = z.string().regex(/^\d+(?:\.\d+)?(?:%|mm|cm|pt)$/, "Length must use %, mm, cm or pt");
 const advancedFitSchema = z.enum(["cover", "contain", "stretch"]);
@@ -242,7 +242,7 @@ export const editorialDocumentSchema = z.object({
   language: z.string().regex(/^[A-Za-z]{2,3}$/, "Language must be a two- or three-letter ISO 639 code such as zh or en").default("zh"),
   children: z.array(editorialNodeSchema),
 }).refine((document) => document.template === undefined || document.mode === "a4", {
-  path: ["template"], message: "Template knowledge-book requires A4 mode",
+  path: ["template"], message: "A whole-document template requires A4 mode",
 });
 
 export type EditorialMode = z.infer<typeof editorialModeSchema>;
