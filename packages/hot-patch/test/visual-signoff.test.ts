@@ -28,5 +28,6 @@ test("a real oversized artwork is localized on the proof and blocks release; a r
   const fixed = await service.patch({ id: "illustrated", baseRevision: first.revision, nodeId: issue.nodeId!,
     patch: [{ op: "replace", path: "/width", value: "125mm" }] });
   assert.equal(fixed.critic.errors.length, 0);
+  await service.review({ id:"illustrated", revision:fixed.revision, reviewer:"test reader", pages:fixed.visualConfirmation.pending });
   assert.equal((await service.publish({ id: "illustrated", revision: fixed.revision })).published, fixed.revision);
 });

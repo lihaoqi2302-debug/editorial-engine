@@ -24,6 +24,8 @@ test("locked A4 source, visual impact, release and restore survive independent s
   assert.equal(readFileSync(initial.sourcePath, "utf8"), source);
   assert.equal(service.status("review").published, null);
   const firstPdf = readFileSync(initial.pdfPath);
+  await assert.rejects(service.publish({ id:"review", revision: initial.revision }), /Visual review required/);
+  await service.review({ id:"review", revision:initial.revision, reviewer:"test reader", pages:initial.visualConfirmation.pending });
   await service.publish({ id: "review", revision: initial.revision });
   const secondService = new RevisionService(root, resolve(directory, "projects"));
   const input = {
@@ -47,12 +49,20 @@ test("locked A4 source, visual impact, release and restore survive independent s
   await assert.rejects(service.patch({ ...input, requestId: "another" }), /stale base revision/i);
   await assert.rejects(service.patch({ ...input, patch: [{ op: "replace", path: "/runs/0/text", value: "保留 45 分钟。" }] }), /request id.*different/i);
   await assert.rejects(service.publish({ id: "review", revision: initial.revision }), /current draft/i);
+  assert.deepEqual(edited.visualConfirmation.pending,[2]);
+  await assert.rejects(service.review({ id:"review", revision:initial.revision,reviewer:"test",pages:[2] }), /current draft/i);
+  await assert.rejects(service.review({ id:"review", revision:edited.revision,reviewer:"test",pages:[999] }));
+  const confirmed = await service.review({ id:"review", revision:edited.revision, reviewer:"审阅 <test>", pages:[2] });
+  assert.deepEqual(confirmed.visualConfirmation.pending,[]);
+  assert.match(readFileSync(confirmed.proofPath,"utf8"), /审阅 &lt;test&gt;/);
   await service.publish({ id: "review", revision: edited.revision });
   const restored = await service.restore({ id: "review", baseRevision: edited.revision, targetRevision: initial.revision });
   assert.notEqual(restored.revision, initial.revision);
   assert.equal(service.status("review").published, edited.revision);
   assert.deepEqual(restored.pages, { changed: [2], added: [], removed: [] });
   assert.ok(restored.nodes.some((node) => node.id === paragraph.id && node.text === paragraph.text));
+  assert.deepEqual(restored.visualConfirmation.pending,[2]);
+  await service.review({ id:"review", revision:restored.revision,reviewer:"test reader",pages:[2] });
   await service.publish({ id: "review", revision: restored.revision });
   const final = service.status("review");
   assert.equal(final.published, restored.revision);

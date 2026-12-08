@@ -12,7 +12,7 @@ import {
   type EditorialDocument, type EditorialMode, type EditorialNode, type EditorialTheme, type EditorialTemplate,
 } from "@editorial/semantic-schema";
 import { z } from "zod";
-import { renderProof } from "./proof.ts";
+import { renderProof, reviewPanel, REVIEW_PLACEHOLDER } from "./proof.ts";
 import { patchDocumentNode, type JsonPatchOperation } from "./patch.ts";
 
 const revisionId = z.string().regex(/^r-\d{4,}$/);
@@ -38,6 +38,8 @@ const revisionSchema = z.object({
   artifacts: z.array(artifact),
 });
 
+const receipt = z.object({ page: z.number().int().positive(), reviewer: z.string().trim().min(1).max(100), revision: revisionId, at: z.string(), sha256: digest });
+const reviewLedger = z.object({ pages: z.array(receipt), proof: artifact.optional() });
 const stateSchema = z.object({
   version: z.literal(1),
   id: editorialDocumentIdSchema,
@@ -48,6 +50,7 @@ const stateSchema = z.object({
   revisions: z.array(z.object({ revision: revisionId, sha256: digest })),
   head: revisionId,
   published: revisionId.nullable(),
+  reviews: z.record(z.string(), reviewLedger).default({}),
   releases: z.array(z.object({ revision: revisionId, previous: revisionId.nullable(), at: z.string() })),
 });
 
@@ -279,8 +282,13 @@ export class RevisionService {
     assertDigest(sourcesFile, state.originsHash);
     const origins = originsSchema.parse(json(sourcesFile));
     const document = this.sourceDocument(project, revision);
+    const ledger = state.reviews[revision.revision];
+    if (ledger?.proof) assertDigest(this.check(resolve(folder, ledger.proof.file)), ledger.proof.sha256);
+    const approved = ledger?.pages ?? [];
+    const pending = revision.previews.flatMap((_, i) => approved.some(r => r.page === i+1) ? [] : [i+1]);
     return {
       ...revision,
+      visualConfirmation: { revision: revision.revision, pages: approved, pending },
       id: state.id,
       mode: document.mode,
       ...(document.template ? { template: document.template, templatePlan: describeTemplate(document) } : {}),
@@ -288,7 +296,7 @@ export class RevisionService {
       sourcePath: this.check(resolve(archive, "source.md")),
       pdfPath: this.check(resolve(folder, "document.pdf")),
       astPath: this.check(resolve(folder, "editable.json")),
-      proofPath: this.check(resolve(folder, "proof.html")),
+      proofPath: this.check(resolve(folder, ledger?.proof?.file ?? "proof.html")),
       previewPaths: revision.previews.map((file) => this.check(resolve(folder, file))),
       critic: json(this.check(resolve(folder, "critic.json"))) as CriticReport,
       nodes: document.children.map((node) => ({ id: node.id, type: node.type, text: nodeText(node), sourceLines: origins[node.id] })),
@@ -320,7 +328,7 @@ export class RevisionService {
       const { document, origins } = importWithPermanentIds(input);
       const state: ProjectState = {
         version: 1, id: input.id, archive: `source-${randomUUID()}`, sourceHash: sha256(input.markdown), originsHash: "",
-        assets: [], revisions: [], head: "r-0001", published: null, releases: [],
+        assets: [], revisions: [], head: "r-0001", published: null, releases: [], reviews: {},
       };
       const archive = this.archive(project, state);
       const frozenAssets = this.check(resolve(archive, "assets"));
@@ -422,6 +430,9 @@ export class RevisionService {
       const diagnosticPages = [...critic.errors, ...critic.warnings].flatMap(issue => issue.page && issue.page <= previews.length ? [issue.page] : []);
       const visualPages = [...new Set([...pages.changed, ...pages.added, ...pages.removed, ...diagnosticPages])].sort((a, b) => a - b);
       const revisedNodes = new Map([...nodesOf(document.children)].map((node) => [node.id, node]));
+      const inherited = (parent && state.reviews[parent.revision]?.pages || []).filter(r => previews[r.page-1] &&
+        !pages.changed.includes(r.page) && !pages.added.includes(r.page) &&
+        sha256(readFileSync(resolve(staging, previews[r.page-1]))) === r.sha256);
       const proof = renderProof({
         title: document.title, revision, archive: state.archive, previous: parent?.revision,
         pageCount: rendered.pageCount, critic,
@@ -437,7 +448,7 @@ export class RevisionService {
           return { id, before, after };
         }) : [],
       });
-      writeFileSync(resolve(staging, "proof.html"), proof, "utf8");
+      writeFileSync(resolve(staging, "proof.html"), proof.replace(REVIEW_PLACEHOLDER, REVIEW_PLACEHOLDER + reviewPanel(inherited, previews.length) + REVIEW_PLACEHOLDER), "utf8");
       const artifacts = readdirSync(staging, { withFileTypes: true }).filter((file) => file.isFile()).map(({ name }) =>
         ({ file: name, sha256: sha256(readFileSync(resolve(staging, name))) }));
       const result: Revision = {
@@ -453,11 +464,49 @@ export class RevisionService {
       renameSync(staging, target);
       state.revisions.push({ revision, sha256: hash });
       state.head = revision;
+      state.reviews[revision] = { pages: inherited };
       this.save(project, state);
       return result;
     } finally {
       rmSync(this.check(staging), { recursive: true, force: true });
     }
+  }
+
+  /** Local, self-attested visual inspection; not an authenticated identity or a VLM score. */
+  async review(input: PublishInput & { reviewer: string; pages: number[] }) {
+    const project = this.project(input.id);
+    return this.lock(project, () => {
+      const state = this.state(project, input.id);
+      if (input.revision !== state.head) throw new Error("Visual confirmation requires the current draft");
+      const revision = this.readRevision(project, state, input.revision);
+      const reviewer = z.string().trim().min(1).max(100).parse(input.reviewer);
+      const pages = z.array(z.number().int().min(1).max(revision.pageCount)).nonempty().parse(input.pages);
+      this.verifyArtifacts(project, revision);
+      const folder = this.revisionDirectory(project, revision.revision);
+      const old = state.reviews[revision.revision];
+      if (old?.proof) assertDigest(this.check(resolve(folder, old.proof.file)), old.proof.sha256);
+      const byPage = new Map((old?.pages ?? []).map(r => [r.page,r]));
+      const at = new Date().toISOString();
+      for (const page of new Set(pages)) {
+        const entry = revision.artifacts.find(a => a.file === revision.previews[page - 1]);
+        if (!entry) throw new Error("Preview is missing from the revision manifest");
+        byPage.set(page, { page, reviewer, at, sha256: entry.sha256, revision: revision.revision });
+      }
+      const rows = [...byPage.values()].sort((a,b) => a.page - b.page);
+      const base = readFileSync(this.check(resolve(folder, "proof.html")), "utf8");
+      const sections = base.split(REVIEW_PLACEHOLDER);
+      const panel = reviewPanel(rows, revision.pageCount);
+      // Earlier immutable proofs have no placeholder; their receipts still live in a separate snapshot.
+      const html = sections.length === 3 ? sections[0] + panel + sections[2] : base.replace("</main>", panel + "</main>");
+      const hash = sha256(html);
+      const file = `proof-reviewed-${hash}.html`;
+      const snapshot = this.check(resolve(folder,file));
+      if (existsSync(snapshot)) assertDigest(snapshot,hash);
+      else writeFileSync(snapshot, html, { encoding: "utf8", flag: "wx" });
+      state.reviews[revision.revision] = { pages: rows, proof: { file, sha256: hash } };
+      this.save(project,state);
+      return this.details(project,state,revision);
+    });
   }
 
   async publish(input: PublishInput) {
@@ -474,6 +523,7 @@ export class RevisionService {
       }
       const info = this.details(project, state, revision);
       if (info.critic.errors.length) throw new Error(`Critic blocks publication: ${info.critic.errors.map((error) => error.message).join("; ")}`);
+      if (info.visualConfirmation.pending.length && state.published !== input.revision) throw new Error(`Visual review required for pages: ${info.visualConfirmation.pending.join(", ")}`);
       if (state.published !== input.revision) {
         state.releases.push({ revision: input.revision, previous: state.published, at: new Date().toISOString() });
         state.published = input.revision;

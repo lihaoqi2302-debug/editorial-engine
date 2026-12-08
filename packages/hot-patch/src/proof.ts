@@ -23,7 +23,7 @@ interface ProofInput {
   changes: ProofChange[];
 }
 
-function escape(value: string): string {
+export function escape(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
@@ -61,6 +61,15 @@ function preview(file: string | undefined, path: string, page: number, label: st
   return `<figure><figcaption>${label}</figcaption><a class="sheet" href="${path}${encodeURIComponent(file)}">
     <img loading="lazy" src="${path}${encodeURIComponent(file)}" alt="${label}第 ${page} 页">${issues.map(overlay).join("")}</a></figure>`;
 }
+
+export function reviewPanel(rows: {page:number; reviewer:string; revision:string; at:string}[], count:number): string {
+  const sorted = [...rows].sort((a,b) => a.page-b.page);
+  const pending = Array.from({length:count}, (_,i) => i+1).filter(p => !rows.some(r => r.page === p));
+  const markup = sorted.map(r => `<li>第 ${r.page} 页 · ${escape(r.reviewer)} · ${escape(r.revision)} · <time>${escape(r.at)}</time></li>`).join("");
+  return `<section><h2>逐页视觉确认</h2><p>${pending.length ? "待确认：" + pending.join("、") + " 页" : "所有页面均已确认"}。只继承页码与预览内容均未变化的记录。</p>${markup ? "<ul>" + markup + "</ul>" : ""}</section>`;
+}
+
+export const REVIEW_PLACEHOLDER = "<!-- editorial-visual-receipt -->";
 
 export function renderProof(input: ProofInput): string {
   const { title, revision, previous, archive, pages, pageCount, critic, changes } = input;
@@ -109,6 +118,7 @@ details{border-top:1px solid #cfcec1;padding-top:8px}summary{cursor:pointer;colo
 <a href="../${encodeURIComponent(archive)}/source.md">原始 Markdown</a><a href="critic.json">完整质检</a></nav>
 </header>
 <main>
+${REVIEW_PLACEHOLDER}
 ${issues.length ? `<section><h2>待复核</h2><ul>${issues.map((issue) =>
     `<li class="${issue.status === "error" ? "issue" : "warning"}">${escape(issue.message)}${issue.nodeId ? ` · 节点 <code>${escape(issue.nodeId)}</code>` : ""}${issue.relatedNodeId ? ` / <code>${escape(issue.relatedNodeId)}</code>` : ""}${issue.page && pages.some(p => p.page === issue.page) ? ` · <a href="#page-${issue.page}">定位第 ${issue.page} 页</a>` : ""}</li>`).join("")}</ul></section>` : ""}
 ${edits ? `<section><h2>节点修订</h2>${edits}</section>` : ""}

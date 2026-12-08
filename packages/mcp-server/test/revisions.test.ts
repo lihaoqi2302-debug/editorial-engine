@@ -46,6 +46,7 @@ test("the MCP revision tools share the persisted draft and publication state", a
   assert.equal(next.templatePlan?.template, "knowledge-book");
   assert.ok(existsSync(next.proofPath));
   assert.equal((await call("status_editorial_project")).published, null);
+  await call("review_editorial_pages", { revision: next.revision, reviewer:"test reader", pages:[1] });
   await call("publish_editorial_revision", { revision: next.revision });
   assert.equal((await call("show_editorial_revision")).published, next.revision);
 });

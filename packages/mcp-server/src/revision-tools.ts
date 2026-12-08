@@ -51,6 +51,11 @@ export function registerRevisionTools(server: McpServer, root: string): void {
     id: doc_id, baseRevision: base_rev, nodeId: node_id, patch: patch_json, requestId: request_id,
   })));
 
+  server.registerTool("review_editorial_pages", {
+    description: "记录实际审阅人已检查的页码。仅限当前修订，不可替代人工检查或覆盖阻断项。",
+    inputSchema: { doc_id, revision, reviewer: z.string().trim().min(1).max(100), pages: z.array(z.number().int().positive()).nonempty() },
+  }, async ({ doc_id, revision, reviewer, pages }) => response(await service.review({ id: doc_id, revision, reviewer, pages })));
+
   server.registerTool("publish_editorial_revision", {
     description: "签发已检查的当前草稿，校验文件和阻断项后更新发布指针。",
     inputSchema: { doc_id, revision },

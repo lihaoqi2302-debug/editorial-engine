@@ -11,6 +11,7 @@ const usage = `Editorial Engine revision workflow
   npm run --silent editorial -- status  --id ID
   npm run --silent editorial -- show    --id ID [--revision REV]
   npm run --silent editorial -- patch   --id ID --base REV --node NODE --patch edits.json [--request ID]
+  npm run --silent editorial -- review  --id ID --revision REV --reviewer NAME --pages 1,2,3
   npm run --silent editorial -- publish --id ID --revision REV
   npm run --silent editorial -- restore --id ID --base REV --to REV [--request ID]
 
@@ -32,6 +33,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     options: {
       id: { type: "string" }, input: { type: "string" }, mode: { type: "string" }, theme: { type: "string" }, template: { type: "string" },
       "asset-root": { type: "string" }, revision: { type: "string" }, base: { type: "string" },
+      reviewer: { type: "string" }, pages: { type: "string" },
       node: { type: "string" }, patch: { type: "string" }, to: { type: "string" }, request: { type: "string" },
     },
   });
@@ -67,6 +69,12 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
         patch: JSON.parse(readUtf8(resolve(require("patch"))).replace(/^\uFEFF/, "")), requestId: values.request,
       });
       break;
+    case "review": {
+      const scope = require("pages");
+      if (!/^\d+(,\d+)*$/.test(scope)) throw new Error("--pages must list inspected pages, e.g. 1,2,3");
+      result = await service.review({ id, revision: require("revision"), reviewer: require("reviewer"), pages: scope.split(",").map(Number) });
+      break;
+    }
     case "publish":
       result = await service.publish({ id, revision: require("revision") });
       break;

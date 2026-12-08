@@ -85,3 +85,16 @@ npm run verify
 该命令执行类型检查、全量测试及双轨质量验收。报告写入 `.editorial/quality-deck` 和 `.editorial/quality-a4`。
 
 [质量语料与计时口径](benchmarks/README.md) · [Markdown 语法](skills/editorial-engine/references/markdown-syntax.md)
+
+### 校样与逐页签发
+
+打开 `editorial import/patch/show` 返回的 `proofPath`。测得的图框裁切、不同节点的图框重叠以及可定位的跨页文本溢出可跳至页图；这些检查**不是**全页自动审美评判。图框边界与图像主动设置的 `cover` 裁剪是不同概念。红框表示可见的诊断区域，完全在纸张之外时只显示定位说明。
+
+审阅人实际检查完指定页面后，用自己的姓名和明确页码留痕：
+
+```sh
+npm run --silent editorial -- review --id my-document --revision r-0001 --reviewer "审阅人姓名" --pages 1,2
+npm run --silent editorial -- publish --id my-document --revision r-0001
+```
+
+`review` 返回带人工确认记录的新版 `proofPath`；旧版校样不改写。记录绑定修订、页码和实际预览摘要，不提供身份认证。只有同一页码、预览内容逐字节不变的页才可沿用上版登记；新增或变动页必须重新确认。已经签发的旧版本保持原状态。CLI 和 MCP 的同一签发门禁均拒绝未确认页或阻断项，请勿把测试账号或模型检查当作人工签名。
