@@ -52,7 +52,8 @@ function sourceIdentity(root:string) {
   }
   const commit=execFileSync("git",["rev-parse","HEAD"],{cwd:root,encoding:"utf8"}).trim();
   if (!/^[a-f0-9]{40,64}$/.test(commit) || (process.env.GITHUB_SHA && commit!==process.env.GITHUB_SHA)) throw new Error("Checkout and CI commit differ.");
-  if(execFileSync("git",["status","--porcelain","--untracked-files=normal","--",...sourceInputs],{cwd:root,encoding:"utf8"}).trim()) throw new Error("Source inputs are dirty; cannot attribute the bundle to the recorded commit.");
+  const dirty=execFileSync("git",["status","--porcelain","--untracked-files=normal","--",...sourceInputs],{cwd:root,encoding:"utf8"}).trimEnd();
+  if (dirty) throw new Error("Source inputs are dirty; cannot attribute the bundle to the recorded commit. Paths: " + dirty.split(/\r?\n/).slice(0,12).join("; "));
   return {commit,...inputs};
 }
 

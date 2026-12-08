@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+#!/usr/bin/env node
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -189,6 +190,7 @@ export async function main(): Promise<void> {
 }
 
 const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";
-if (invokedPath && fileURLToPath(import.meta.url) === invokedPath && existsSync(invokedPath)) {
+// npm invokes the entry through a workspace junction or .bin symlink.
+if (invokedPath && existsSync(invokedPath) && realpathSync(invokedPath) === realpathSync(fileURLToPath(import.meta.url))) {
   await main();
 }
