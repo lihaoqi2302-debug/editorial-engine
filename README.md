@@ -53,10 +53,16 @@ npm run --silent editorial -- show --id editorial-demo
 ```sh
 npm run --silent editorial -- patch --id editorial-demo --base r-0001 --node NODE_ID --patch edit.json --request first-edit
 npm run --silent editorial -- show --id editorial-demo --revision r-0002
+```
+
+打开 `proofPath`，逐页查看 `visualConfirmation.pending` 列出的待确认页。下面以实际检查了第 1、2、3 页为例；请换成真实审阅人姓名及本次实际检查的页码。分批审阅时，等 `pending` 为空再签发。
+
+```sh
+npm run --silent editorial -- review --id editorial-demo --revision r-0002 --reviewer "审阅人姓名" --pages 1,2,3
 npm run --silent editorial -- publish --id editorial-demo --revision r-0002
 ```
 
-校样列出正文改前改后和有变化的页面，`pages` 分别报告修改、新增和移除的页码。这些页码来自 PNG 对照。每次都渲染完整草稿，A4 前文变长导致的后文移动也会反映在差异里。签发只接受当前草稿，先检查文件摘要与阻断项。已签发的 PDF 路径可以继续引用。
+校样列出正文改前改后和有变化的页面，`pages` 分别报告修改、新增和移除的页码。签发只接受当前草稿，核验摘要、阻断项及逐页确认。`publish` 在本地档案登记已签发版本并返回 PDF 路径，不上传文件，也不是 PDF 数字签名。
 
 要恢复旧版，先创建恢复草稿并检查差异，再决定是否签发。
 
@@ -71,6 +77,30 @@ npm run --silent editorial -- --help
 - 进程异常退出可能留下 `.write-lock`。报错给出路径。确认锁内记录的进程已经退出后，可将这个锁文件移走，再继续读取和修订。已提交版本由 `project.json` 确定。
 - 当前修订入口导入 Markdown，并保留导入时引用的本地图片。需要开启新稿件、重新组织章节或新增未归档资产时，先从作者源稿建立新的修订项目。长文跨页比较按物理页码，页号移动也会计入可见变化。
 - 校样是本地静态 HTML。打开 `proofPath` 后可直接看前后页和质检问题，签发由命令或 MCP 单独执行。
+
+### 从独立稿件目录启动校改
+
+从自己的稿件目录运行下面的命令，不用把来稿复制进代码仓库。把示例路径改成已检出的 Editorial Engine 绝对路径；依赖只需首次或锁文件更新时安装。运行时应有权写入这个检出目录的 `.editorial/`。
+
+Windows PowerShell：
+
+```powershell
+$engine = 'C:\path\to\editorial-engine'
+npm --prefix "$engine" ci
+$cli = Join-Path $engine 'packages\hot-patch\src\cli.ts'
+node --experimental-strip-types "$cli" import --id editorial-demo --input "技术报告.md"
+```
+
+POSIX shell：
+
+```sh
+engine='/path/to/editorial-engine'
+npm --prefix "$engine" ci
+cli="$engine/packages/hot-patch/src/cli.ts"
+node --experimental-strip-types "$cli" import --id editorial-demo --input "技术报告.md"
+```
+
+用同一 `node` 命令前缀执行 `show`、`patch`、`review` 和 `publish`。相对的 `--input`、`--asset-root`、`--patch` 从当前稿件目录解析；默认配图路径从 Markdown 所在目录解析。校样、归档和 PDF 仍出现在安装目录的 `.editorial/projects` 下，具体路径见命令返回的 JSON。`npm --prefix ... run` 则会把脚本切换到安装目录；如用它运行 CLI，请传稿件的绝对路径。
 
 ## MCP
 

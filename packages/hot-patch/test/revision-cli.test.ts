@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { test } from "node:test";
@@ -38,4 +38,63 @@ test("the public revision CLI imports a manuscript, edits its draft, and publish
   assert.equal(result.published, edit.revision);
   assert.equal(readFileSync(result.sourcePath, "utf8"), "## 校对\n\n原数 25。");
   assert.ok(JSON.parse(run("status", "--id", id)).releases.length > 0);
+});
+
+test("the revision CLI imports a relative manuscript from outside the installed checkout and signs only after all pages are reviewed", (t) => {
+  const root = findProjectRoot();
+  const scratch = mkdtempSync(resolve(tmpdir(), "editorial-external-"));
+  const cwd = resolve(scratch, "出稿 审核");
+  mkdirSync(cwd);
+  const id = "cli-" + randomUUID();
+  const project = resolve(root, ".editorial/projects", id.slice(0, 24) + "-" + createHash("sha256").update(id).digest("hex").slice(0, 16));
+  t.after(() => {
+    rmSync(project, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
+  });
+  const input = "验收 稿.md";
+  const source = [
+    "---", "title: 新装验收", "template: knowledge-book", "---", "",
+    "<!-- editorial-role: chapter -->", "## 第一章", "", "第一章的测试段落。", "",
+    "<!-- editorial-role: chapter -->", "## 第二章", "", "第二章的测试段落。", "",
+  ].join("\n");
+  writeFileSync(resolve(cwd, input), source, "utf8");
+
+  const run = (...args: string[]) => spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", resolve(root, "packages/hot-patch/src/cli.ts"), ...args, "--id", id],
+    { cwd, encoding: "utf8" },
+  );
+  const imported = run("import", "--input", input);
+  assert.equal(imported.status, 0, imported.stderr);
+  const draft = JSON.parse(imported.stdout);
+  assert.equal(draft.template, "knowledge-book");
+  assert.equal(draft.pageCount, 2);
+  assert.deepEqual(draft.visualConfirmation.pending, [1, 2]);
+  assert.equal(draft.proofPath, resolve(project, draft.revision, "proof.html"));
+  assert.ok(existsSync(draft.proofPath));
+  assert.equal(readFileSync(draft.sourcePath, "utf8"), source);
+  assert.equal(existsSync(resolve(cwd, ".editorial")), false);
+
+  const rejectPublish = (...expected: number[]) => {
+    const rejected = run("publish", "--revision", draft.revision);
+    assert.equal(rejected.status, 1, rejected.stderr);
+    assert.equal(rejected.stdout, "");
+    assert.equal(rejected.stderr.trim(), "Visual review required for pages: " + expected.join(", "));
+  };
+  rejectPublish(1, 2);
+  const review = (page: string) => {
+    const receipt = run("review", "--revision", draft.revision, "--reviewer", "QA fixture, not a real approval", "--pages", page);
+    assert.equal(receipt.status, 0, receipt.stderr);
+    return JSON.parse(receipt.stdout);
+  };
+  assert.deepEqual(review("1").visualConfirmation.pending, [2]);
+  rejectPublish(2);
+  const inspected = review("2");
+  assert.deepEqual(inspected.visualConfirmation.pending, []);
+  assert.notEqual(inspected.proofPath, draft.proofPath);
+  const signed = run("publish", "--revision", draft.revision);
+  assert.equal(signed.status, 0, signed.stderr);
+  const release = JSON.parse(signed.stdout);
+  assert.equal(release.published, draft.revision);
+  assert.match(readFileSync(release.pdfPath).subarray(0, 8).toString("ascii"), /^%PDF-/);
 });

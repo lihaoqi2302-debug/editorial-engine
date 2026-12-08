@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { findProjectRoot } from "@editorial/layout-engine";
+import { projectRootFromModule } from "@editorial/layout-engine";
 import { editorialModeSchema, editorialThemeSchema, editorialTemplateSchema } from "@editorial/semantic-schema";
 import { RevisionService } from "./revisions.ts";
 
@@ -15,8 +15,9 @@ const usage = `Editorial Engine revision workflow
   npm run --silent editorial -- publish --id ID --revision REV
   npm run --silent editorial -- restore --id ID --base REV --to REV [--request ID]
 
+From outside the checkout, run node --experimental-strip-types <absolute path to packages/hot-patch/src/cli.ts>.
 Import copies referenced assets from the input directory or the explicit --asset-root.
-Patch and restore create drafts. Inspect the PDF and critic report before publishing.`;
+Patch and restore create drafts. Review the required pages before publishing.`;
 
 function readUtf8(file: string): string {
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(file));
@@ -43,7 +44,8 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     return value;
   };
   const id = require("id");
-  const service = new RevisionService(findProjectRoot());
+  // Use this installation for templates and archives, while arguments stay relative to the caller.
+  const service = new RevisionService(projectRootFromModule());
   let result: unknown;
   switch (command) {
     case "import": {
