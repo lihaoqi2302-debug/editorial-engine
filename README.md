@@ -85,3 +85,7 @@ npm run verify
 该命令执行类型检查、全量测试及双轨质量验收。报告写入 `.editorial/quality-deck` 和 `.editorial/quality-a4`。
 
 [质量语料与计时口径](benchmarks/README.md) · [Markdown 语法](skills/editorial-engine/references/markdown-syntax.md)
+
+## 许可证
+
+本项目的原创代码和文档按 [MIT 许可证](LICENSE)发布。随仓库分发的字体和第三方组件适用各自的许可证，许可文本见 `fonts/` 和 `vendor/` 的相应目录。
