@@ -1,0 +1,13 @@
+import {
+  "lihaoqi2302-debug/editorial-engine/layout",
+  "lihaoqi2302-debug/editorial-engine/patch",
+  "lihaoqi2302-debug/editorial-engine/quality",
+  "lihaoqi2302-debug/editorial-engine/reflow",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)

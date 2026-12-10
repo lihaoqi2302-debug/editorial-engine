@@ -7,6 +7,9 @@
     "packages/*"
   ],
   "scripts": {
+    "build:moonbit": "moon -C moonbit build --target js --release api",
+    "test:moonbit": "moon -C moonbit test --target js",
+    "postinstall": "npm run build:moonbit",
     "editorial": "node --experimental-strip-types packages/hot-patch/src/cli.ts",
     "render": "node --experimental-strip-types packages/layout-engine/src/cli.ts",
     "render:all": "node --experimental-strip-types packages/layout-engine/src/cli.ts --all",
@@ -19,7 +22,8 @@
     "pixel-check": "node --experimental-strip-types packages/layout-engine/src/pixel-check.ts",
     "test": "node --experimental-strip-types --test packages/charts/test/*.test.ts packages/layout-engine/test/*.test.ts packages/hot-patch/test/*.test.ts packages/critic/test/*.test.ts packages/mcp-server/test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm test && node --experimental-strip-types packages/critic/src/acceptance.ts --manifest benchmarks/quality-corpus/manifest.json --output .editorial/quality-deck && npm run quality:a4"
+    "verify": "npm run build:moonbit && npm run test:moonbit && npm run typecheck && npm test && node --experimental-strip-types packages/critic/src/acceptance.ts --manifest benchmarks/quality-corpus/manifest.json --output .editorial/quality-deck && npm run quality:a4",
+    "review:moonbit": "npm run build:moonbit && node scripts/moonbit-review.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

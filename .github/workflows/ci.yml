@@ -16,8 +16,12 @@ jobs:
         uses: typst-community/setup-typst@v4
         with:
           typst-version: 0.15.1
+      - name: Install MoonBit
+        uses: hustcer/setup-moonbit@618b32d610fecdbe9069cefcc01b7bcdb03ede29 # v1
       - run: npm ci
       - run: npm run verify
+      - run: moon -C moonbit test --target wasm-gc
+      - run: npm run review:moonbit
       - run: npm run render:all
       - run: npm run critic -- --ast dist/report.pdf.ast.json --pdf dist/report.pdf --asset-root examples --output dist/report.critic.json
       - run: npm run critic -- --ast dist/deck.pdf.ast.json --pdf dist/deck.pdf --asset-root examples --output dist/deck.critic.json
@@ -25,6 +29,7 @@ jobs:
         with:
           name: editorial-engine-validation
           path: |
+            dist/moonbit-review/
             dist/*.pdf
             dist/*.png
             dist/*.critic.json

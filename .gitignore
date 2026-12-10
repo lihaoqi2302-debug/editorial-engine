@@ -3,3 +3,6 @@ dist/
 .editorial/
 *.log
 .DS_Store
+
+/moonbit/_build/
+/moonbit/.mooncakes/

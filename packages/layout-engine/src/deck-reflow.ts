@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { textFromRuns, type EditorialDocument, type EditorialNode, type InlineRun } from "@editorial/semantic-schema";
+import { runMoonBit } from "../../moonbit-bridge.ts";
 import type { DeckSlideMeasurement } from "./measure.ts";
 import { splitDeckSlides, type DeckSlide } from "./typst.ts";
 
@@ -26,72 +27,118 @@ function cloneNode(node: EditorialNode, suffix: string): EditorialNode {
   return { ...structuredClone(node), id: `${node.id}-${suffix}` };
 }
 
-function splitNodes(nodes: EditorialNode[], count: number): EditorialNode[][] {
-  if (count < 2 || nodes.length < 2) return [nodes];
-  const groups: EditorialNode[][] = [];
-  const size = Math.ceil(nodes.length / count);
-  for (let index = 0; index < nodes.length; index += size) groups.push(nodes.slice(index, index + size));
-  return groups;
-}
+type NodeSplitPlan =
+  | { kind: "list-items"; at: number; nextStart?: number }
+  | { kind: "table-rows"; at: number }
+  | { kind: "text-runs"; run: number; graphemesBeforeCut: number };
+
+type SlidePlan =
+  | { kind: "keep" }
+  | { kind: "unresolved" }
+  | { kind: "node-boundary"; groups: [start: number, end: number][] }
+  | NodeSplitPlan;
 
 const graphemeSegmenter = new Intl.Segmenter("und", { granularity: "grapheme" });
 
-function splitInlineRuns(runs: InlineRun[], ratio = 0.5): [InlineRun[], InlineRun[]] | undefined {
-  if (runs.some((run) => run.type === "image")) return undefined;
-  const graphemes = runs.map((run) => run.type === "image" ? [] : Array.from(graphemeSegmenter.segment(run.text), (part) => part.segment));
-  const total = graphemes.reduce((sum, parts) => sum + parts.length, 0);
-  if (total < 2) return undefined;
-  const cut = Math.max(1, Math.min(total - 1, Math.floor(total * ratio)));
-  const left: InlineRun[] = [];
-  const right: InlineRun[] = [];
-  let used = 0;
-  for (const [index, run] of runs.entries()) {
-    if (run.type === "image") return undefined;
-    const parts = graphemes[index];
-    const remaining = cut - used;
-    if (remaining <= 0) {
-      right.push(structuredClone(run));
-    } else if (remaining >= parts.length) {
-      left.push(structuredClone(run));
-      used += parts.length;
-    } else {
-      left.push({ ...structuredClone(run), text: parts.slice(0, remaining).join("") });
-      right.push({ ...structuredClone(run), text: parts.slice(remaining).join("") });
-      used += remaining;
-    }
-  }
-  return left.length && right.length ? [left, right] : undefined;
+function graphemeCount(run: InlineRun): number | null {
+  if (run.type === "image") return null;
+  let count = 0;
+  for (const _ of graphemeSegmenter.segment(run.text)) count += 1;
+  return count;
 }
 
-function splitNode(node: EditorialNode): [EditorialNode, EditorialNode] | undefined {
-  if (node.type === "paragraph" || node.type === "quote") {
-    const parts = splitInlineRuns(node.runs);
-    if (!parts) return undefined;
-    return [
-      { ...structuredClone(node), id: `${node.id}-a`, runs: parts[0] },
-      { ...structuredClone(node), id: `${node.id}-b`, runs: parts[1] },
-    ];
+function describeNode(node: EditorialNode) {
+  switch (node.type) {
+    case "paragraph":
+    case "quote":
+      return { kind: "text", runLengths: node.runs.map(graphemeCount) };
+    case "list":
+      return {
+        kind: "list",
+        length: node.items.length,
+        ordered: node.ordered,
+        start: node.start === undefined ? undefined : encodeNumber(node.start),
+      };
+    case "table":
+      return { kind: "table", length: node.rows.length };
+    default:
+      return undefined;
   }
-  if (node.type === "list" && node.items.length >= 2) {
-    const middle = Math.ceil(node.items.length / 2);
-    return [
-      { ...structuredClone(node), id: `${node.id}-a`, items: structuredClone(node.items.slice(0, middle)) },
-      {
-        ...structuredClone(node),
-        id: `${node.id}-b`,
-        items: structuredClone(node.items.slice(middle)),
-        ...(node.ordered ? { start: (node.start ?? 1) + middle } : {}),
-      },
-    ];
+}
+
+// MoonBit's Double decoder accepts strings for non-finite numbers, which JSON otherwise drops.
+function encodeNumber(value: number): number | string {
+  return Number.isFinite(value) ? value : String(value);
+}
+
+function describeSlide(slide: DeckSlide, measurement: DeckSlideMeasurement | undefined) {
+  return {
+    nodeCount: slide.nodes.length,
+    measurement: measurement && {
+      overflowPt: encodeNumber(measurement.overflowPt),
+      titleOverflowPt: encodeNumber(measurement.titleOverflowPt),
+      bodyHeight: encodeNumber(measurement.bodyHeight),
+      bodyAvailableHeight: encodeNumber(measurement.bodyAvailableHeight),
+    },
+    node: measurement && slide.nodes.length === 1 ? describeNode(slide.nodes[0]) : undefined,
+  };
+}
+
+function splitPlannedRuns(runs: InlineRun[], plan: Extract<NodeSplitPlan, { kind: "text-runs" }>): [InlineRun[], InlineRun[]] {
+  const splitRun = runs[plan.run];
+  if (splitRun.type === "image") throw new Error("Deck reflow plan cuts through an inline image");
+
+  // Intl reports UTF-16 indices. MoonBit chooses the grapheme boundary within the original run.
+  let cut = splitRun.text.length;
+  let index = 0;
+  for (const segment of graphemeSegmenter.segment(splitRun.text)) {
+    if (index === plan.graphemesBeforeCut) {
+      cut = segment.index;
+      break;
+    }
+    index += 1;
   }
-  if (node.type === "table" && node.rows.length >= 2) {
-    const middle = Math.ceil(node.rows.length / 2);
-    return [
-      { ...structuredClone(node), id: `${node.id}-a`, rows: structuredClone(node.rows.slice(0, middle)) },
-      { ...structuredClone(node), id: `${node.id}-b`, rows: structuredClone(node.rows.slice(middle)) },
-    ];
+
+  const left = structuredClone(runs.slice(0, plan.run + 1));
+  const right = structuredClone(runs.slice(plan.run + 1));
+  if (cut < splitRun.text.length) {
+    left[left.length - 1] = { ...structuredClone(splitRun), text: splitRun.text.slice(0, cut) };
+    right.unshift({ ...structuredClone(splitRun), text: splitRun.text.slice(cut) });
   }
-  return undefined;
+  return [left, right];
+}
+
+function applyNodeSplit(node: EditorialNode, plan: NodeSplitPlan): [EditorialNode, EditorialNode] {
+  const leftId = `${node.id}-a`;
+  const rightId = `${node.id}-b`;
+  switch (plan.kind) {
+    case "text-runs": {
+      if (node.type !== "paragraph" && node.type !== "quote") break;
+      const [left, right] = splitPlannedRuns(node.runs, plan);
+      return [
+        { ...structuredClone(node), id: leftId, runs: left },
+        { ...structuredClone(node), id: rightId, runs: right },
+      ];
+    }
+    case "list-items":
+      if (node.type !== "list") break;
+      return [
+        { ...structuredClone(node), id: leftId, items: structuredClone(node.items.slice(0, plan.at)) },
+        {
+          ...structuredClone(node),
+          id: rightId,
+          items: structuredClone(node.items.slice(plan.at)),
+          ...(plan.nextStart === undefined ? {} : { start: plan.nextStart }),
+        },
+      ];
+    case "table-rows":
+      if (node.type !== "table") break;
+      return [
+        { ...structuredClone(node), id: leftId, rows: structuredClone(node.rows.slice(0, plan.at)) },
+        { ...structuredClone(node), id: rightId, rows: structuredClone(node.rows.slice(plan.at)) },
+      ];
+  }
+  throw new Error(`Deck reflow plan ${plan.kind} does not apply to ${node.type}`);
 }
 
 const CONTINUATION_SUFFIX = /(?:[（(]续\s*\d+[）)])+$/u;
@@ -167,10 +214,6 @@ function renumberContinuationHeadings(
   });
 }
 
-function needsSplit(measurement: DeckSlideMeasurement): boolean {
-  return measurement.overflowPt > 0.01 || measurement.titleOverflowPt > 0.01;
-}
-
 /** Deterministically splits only physically overflowing slides. Whitespace warnings remain editorial decisions. */
 export function reflowDeckDocument(
   document: EditorialDocument,
@@ -184,37 +227,20 @@ export function reflowDeckDocument(
   const sourceNodeMap: Record<string, string[]> = {};
   /** `continuation.of` -> original title, captured while groups are generated. */
   const baseTitles = new Map<string, string>();
-  let changed = false;
+  const plans = runMoonBit<SlidePlan[]>("reflow", slides.map((slide, index) => describeSlide(slide, measurements[index])));
 
   slides.forEach((slide, index) => {
-    const measurement = measurements[index];
-    if (!measurement || !needsSplit(measurement)) {
-      if (slide.titleNode) children.push(slide.titleNode);
-      children.push(...slide.nodes);
-      return;
-    }
-    changed = true;
-    if (measurement.titleOverflowPt > 0.01) {
-      unresolved.push(index + 1);
-      if (slide.titleNode) children.push(slide.titleNode);
+    const plan = plans[index];
+    if (slide.titleNode) children.push(slide.titleNode);
+    if (plan.kind === "keep" || plan.kind === "unresolved") {
+      if (plan.kind === "unresolved") unresolved.push(index + 1);
       children.push(...slide.nodes);
       return;
     }
 
-    const count = Math.max(2, Math.ceil(measurement.bodyHeight / Math.max(1, measurement.bodyAvailableHeight * 0.8)));
-    let groups = splitNodes(slide.nodes, count);
-    let splitParts: [EditorialNode, EditorialNode] | undefined;
-    if (groups.length === 1 && slide.nodes.length === 1) {
-      splitParts = splitNode(slide.nodes[0]);
-      if (splitParts) groups = [[splitParts[0]], [splitParts[1]]];
-    }
-    if (groups.length < 2) {
-      unresolved.push(index + 1);
-      if (slide.titleNode) children.push(slide.titleNode);
-      children.push(...slide.nodes);
-      return;
-    }
-    if (slide.titleNode) children.push(slide.titleNode);
+    const groups = plan.kind === "node-boundary"
+      ? plan.groups.map(([start, end]) => slide.nodes.slice(start, end))
+      : applyNodeSplit(slide.nodes[0], plan).map((node) => [node]);
     const groupPlans = groups.map((group, groupIndex) => ({
       originals: group,
       rendered: group.map((node) => groupIndex === 0 ? node : cloneNode(node, `reflow-${groupIndex + 1}`)),
@@ -223,7 +249,7 @@ export function reflowDeckDocument(
       if (groupIndex > 0) children.push(continuationHeading(slide, document, baseTitles));
       children.push(...plan.rendered);
     });
-    if (splitParts) {
+    if (plan.kind !== "node-boundary") {
       sourceNodeMap[slide.nodes[0].id] = [groupPlans[0].rendered[0].id, groupPlans[1].rendered[0].id];
     } else {
       groupPlans.forEach((plan, groupIndex) => {
@@ -236,8 +262,8 @@ export function reflowDeckDocument(
     }
     changes.push({
       sourceSlide: index + 1,
-      nodeId: slide.nodes[0]?.id ?? slide.titleNode?.id ?? slide.title,
-      strategy: slide.nodes.length > 1 ? "node-boundary" : slide.nodes[0]?.type === "list" ? "list-items" : slide.nodes[0]?.type === "table" ? "table-rows" : "text-runs",
+      nodeId: slide.nodes[0].id,
+      strategy: plan.kind,
       resultingSlides: groups.length,
     });
   });
@@ -248,5 +274,6 @@ export function reflowDeckDocument(
   // An unsplittable slide is local to that slide: it must not prevent successful candidates from
   // being measured and split again. `changed` remains the legacy "overflow was handled" signal.
   const canContinue = changes.length > 0;
+  const changed = canContinue || unresolved.length > 0;
   return { document: { ...document, children }, changed, canContinue, changes, unresolved, sourceNodeMap };
 }

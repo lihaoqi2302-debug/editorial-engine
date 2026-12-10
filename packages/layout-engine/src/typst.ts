@@ -9,7 +9,7 @@ import {
   type MarginaliaBlock,
 } from "@editorial/semantic-schema";
 import { assertRenderableText } from "./markdown.ts";
-import { planKnowledgeBook } from "./templates.ts";
+import { runMoonBit } from "../../moonbit-bridge.ts";
 
 export interface TypstRenderOptions {
   tokensPath: string;
@@ -155,32 +155,8 @@ function renderListItem(item: ListItem, document: EditorialDocument, options: Ty
   return `[\n${runs}\n\n${blocks.join("\n\n")}\n]`;
 }
 
-const MIN_COLUMN_WEIGHT = 10;
-const MAX_COLUMN_WEIGHT = 36;
-const FULL_WIDTH_GLYPH = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff01-\uff60]/u;
-
-// Estimate relative demand. Cap a prose cell so a short label column retains room.
-function cellWidthWeight(cell: string): number {
-  let weight = 0;
-  for (const character of cell.trim()) {
-    weight += FULL_WIDTH_GLYPH.test(character) ? 2 : 1;
-    if (weight >= MAX_COLUMN_WEIGHT) return MAX_COLUMN_WEIGHT;
-  }
-  return Math.max(MIN_COLUMN_WEIGHT, weight);
-}
-
 function inferTableWidths(headers: string[], rows: string[][]): number[] | undefined {
-  if (headers.length < 2) return undefined;
-  const weights = headers.map(cellWidthWeight);
-  for (const row of rows) {
-    for (let column = 0; column < weights.length; column++) {
-      if (weights[column] === MAX_COLUMN_WEIGHT) continue;
-      weights[column] = Math.max(weights[column], cellWidthWeight(row[column] ?? ""));
-    }
-  }
-  const widest = Math.max(...weights);
-  // Keep a regular grid for short or similarly sized columns.
-  return widest >= 24 && widest >= 2 * Math.min(...weights) ? weights : undefined;
+  return runMoonBit<number[] | null>("table-widths", { headers, rows }) ?? undefined;
 }
 
 function renderTable(headers: string[], rows: string[][], widths: number[] | undefined, theme: string, id?: string): string {
@@ -475,15 +451,11 @@ function renderCover(document: EditorialDocument): string {
 }
 
 function renderReport(document: EditorialDocument, options: TypstRenderOptions): string {
-  const body = document.children
-    .map((node) => {
-      const rendered = renderNode(node, document, options);
-      return isAdvancedLayoutNode(node)
-        ? `#pagebreak(weak: true)\n\n${rendered}\n\n#pagebreak(weak: true)`
-        : rendered;
-    })
-    .join("\n\n");
-  return `${renderCover(document)}\n\n#pagebreak()\n\n${body}`;
+  return runMoonBit<string>("compose-report", {
+    cover: renderCover(document),
+    nodes: document.children,
+    sources: document.children.map((node) => renderNode(node, document, options)),
+  });
 }
 
 function bookTitle(title: string): { marker?: string; title: string; description?: string } {
@@ -498,28 +470,12 @@ function renderKnowledgeBook(document: EditorialDocument, options: TypstRenderOp
   const { marker, title, description } = bookTitle(document.title);
   const optional = (value: string | undefined) => value === undefined ? "none" : typstString(value);
   const chapter = `#knowledge-book-chapter(${typstString(joinWordsForDisplay(title))}, marker: ${optional(marker)}, description: ${optional(description && joinWordsForDisplay(description))}, subtitle: ${optional(document.subtitle)}, author: ${optional(document.author)}, theme: ${theme})`;
-  const flow = planKnowledgeBook(document).map(({ role, nodes }) => {
-    const rendered = nodes.map((node) => renderNode(node, document, options));
-    if (role === "paired-outcomes") {
-      return `#knowledge-book-outcomes([
-${rendered.slice(0, 2).join("\n\n")}
-], [
-${rendered.slice(2).join("\n\n")}
-], theme: ${theme})`;
-    }
-    if (role === "chapter-lead") return `#knowledge-book-lead([
-${rendered[0]}
-], theme: ${theme})`;
-    if (role === "actions") return `#knowledge-book-actions([
-${rendered[0]}
-], theme: ${theme})`;
-    return isAdvancedLayoutNode(nodes[0]) ? `#pagebreak(weak: true)
-
-${rendered[0]}
-
-#pagebreak(weak: true)` : rendered[0];
+  return runMoonBit<string>("compose-book", {
+    chapter,
+    theme,
+    nodes: document.children,
+    sources: document.children.map((node) => renderNode(node, document, options)),
   });
-  return [chapter, ...flow].join("\n\n");
 }
 
 export interface DeckSlide {
@@ -529,22 +485,15 @@ export interface DeckSlide {
 }
 
 export function splitDeckSlides(document: EditorialDocument): DeckSlide[] {
-  const slides: DeckSlide[] = [];
-  let current: DeckSlide | null = null;
-  for (const node of document.children) {
-    if (node.type === "heading" && (node.depth === 1 || node.depth === 2)) {
-      if (current) slides.push(current);
-      const title = node.runs.map((run) => (run.type === "image" ? run.alt : run.text)).join("");
-      current = { title, titleNode: node, nodes: [] };
-    } else if (current) {
-      current.nodes.push(node);
-    } else {
-      current = { title: document.subtitle ?? "概览", nodes: [node] };
-    }
-  }
-  if (current) slides.push(current);
-  if (slides.length === 0) slides.push({ title: document.subtitle ?? "概览", nodes: [] });
-  return slides;
+  const plan = runMoonBit<{ title: string; titleIndex?: number; nodeIndices: number[] }[]>("deck-split", {
+    subtitle: document.subtitle,
+    children: document.children,
+  });
+  return plan.map(({ title, titleIndex, nodeIndices }) => ({
+    title,
+    ...(titleIndex === undefined ? {} : { titleNode: document.children[titleIndex] }),
+    nodes: nodeIndices.map((index) => document.children[index]),
+  }));
 }
 
 export function findDeckSlideNumber(document: EditorialDocument, nodeId: string): number {
@@ -576,66 +525,35 @@ export interface DeckSlideGroup {
 }
 
 /** Groups continuation slides (created by auto reflow) with their source logical page. */
+function deckLayoutInput(slide: DeckSlide) {
+  return {
+    continued: slide.titleNode?.type === "heading" && slide.titleNode.continuation !== undefined,
+    nodes: slide.nodes.map((node) => ({ type: node.type, kind: node.type === "diagram" ? node.kind : undefined })),
+  };
+}
+
 export function groupDeckSlides(slides: DeckSlide[]): DeckSlideGroup[] {
-  const groups: DeckSlideGroup[] = [];
-  slides.forEach((slide, index) => {
-    const continuation = slide.titleNode?.type === "heading" ? slide.titleNode.continuation : undefined;
-    if (continuation && groups.length > 0) {
-      const group = groups[groups.length - 1];
-      group.slides.push(slide);
-      group.nodes.push(...slide.nodes);
-    } else {
-      groups.push({ start: index, slides: [slide], nodes: [...slide.nodes] });
-    }
+  const boundaries = runMoonBit<number[]>("deck-groups", slides.map(deckLayoutInput));
+  return boundaries.map((start, index) => {
+    const group = slides.slice(start, boundaries[index + 1]);
+    return { start, slides: group, nodes: group.flatMap((slide) => slide.nodes) };
   });
-  return groups;
-}
-
-function preferredLayout(nodes: EditorialNode[]): DeckLayout {
-  const hasStructuredDiagram = nodes.some((node) => node.type === "diagram" && node.kind !== "cetz" && node.kind !== "svg" && node.kind !== "flow");
-  if (nodes.some((node) => node.type === "quote") && !hasStructuredDiagram) return "statement";
-  if (hasStructuredDiagram) return "standard";
-  if (nodes.some((node) => node.type === "diagram" || node.type === "image" || node.type === "table")) return "evidence";
-  if (nodes.length === 0) return "statement";
-  return "standard";
-}
-
-function rhythmSafe(nodes: EditorialNode[]): boolean {
-  return nodes.every((node) => ["heading", "paragraph", "list", "quote", "callout", "code", "divider"].includes(node.type));
 }
 
 export function planDeckLayouts(slides: DeckSlide[]): DeckLayout[] {
-  const layouts: DeckLayout[] = new Array(slides.length);
-  const groupLayouts: DeckLayout[] = [];
-  for (const group of groupDeckSlides(slides)) {
-    let preferred = preferredLayout(group.nodes);
-    const index = groupLayouts.length;
-    if (index >= 2 && groupLayouts[index - 1] === preferred && groupLayouts[index - 2] === preferred) {
-      preferred = rhythmSafe(group.nodes) ? (preferred === "standard" ? "statement" : "standard") : preferred === "evidence" ? "standard" : preferred;
-    }
-    groupLayouts.push(preferred);
-    group.slides.forEach((_, offset) => {
-      layouts[group.start + offset] = preferred;
-    });
-  }
-  return layouts;
+  return runMoonBit<DeckLayout[]>("deck-layouts", slides.map(deckLayoutInput));
 }
 
 function renderDeck(document: EditorialDocument, options: TypstRenderOptions): string {
-  const slides = splitDeckSlides(document);
-  const layouts = planDeckLayouts(slides);
-  return slides
-    .map((slide, index) => {
-      const body = slide.nodes.map((node) => renderNode(node, document, options)).join("\n\n");
-      const layout = options.deckLayout ?? layouts[index];
-      const primitive = layout === "statement"
-        ? "editorial-slide-statement"
-        : layout === "evidence"
-          ? "editorial-slide-evidence"
-          : "editorial-slide";
-      return `#${primitive}(${typstString(joinWordsForDisplay(slide.title))}, [\n${body}\n], theme: ${typstString(document.theme)})`;
-    })
-    .join("\n\n#pagebreak()\n\n");
+  return runMoonBit<string>("compose-deck", {
+    theme: typstString(document.theme),
+    override: options.deckLayout,
+    slides: splitDeckSlides(document).map((slide) => ({
+      ...deckLayoutInput(slide),
+      title: typstString(joinWordsForDisplay(slide.title)),
+      body: slide.nodes.map((node) => renderNode(node, document, options)).join("\n\n"),
+    })),
+  });
 }
 
 function typstPreamble(document: EditorialDocument, options: TypstRenderOptions): string {

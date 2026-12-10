@@ -1,10 +1,12 @@
 # Editorial Engine
 
-Editorial Engine 把本地 Markdown 排成中文 A4 长文和 16:9 静态演示 PDF。它支持两种工作方式。一次性出稿用渲染命令，需要反复校改时用修订项目。
+Editorial Engine 把本地 Markdown 排成中文 A4 长文和 16:9 静态演示 PDF。MoonBit 实现文书编排、演示重排、确定性质检和修订补丁。Typst 负责绘制和输出 PDF。
+
+[MoonBit 核心实现与一键复现](docs/moonbit-review.md)
 
 ## 启动
 
-安装 Node.js 24、npm 和 Typst 0.15.1，确认 `typst` 可以从 PATH 运行。主题、中文字体和 Typst 组件随仓库提供。安装 Node 依赖后，排版无需联网。
+安装 Node.js 24、npm、[MoonBit 工具链](https://www.moonbitlang.cn/download/)和 Typst 0.15.1。确认 `moon`、`typst` 可以从 PATH 运行。`npm ci` 会编译 MoonBit 核心。主题、中文字体和 Typst 组件随仓库提供，构建完成后可离线排版。
 
 ```sh
 npm ci
@@ -74,7 +76,7 @@ npm run --silent editorial -- --help
 
 ## MCP
 
-从仓库根目录运行 `npm run --silent mcp`。保留直接渲染及热替换接口。修订项目的工具依次为 `import_editorial_project`、`patch_editorial_revision`、`show_editorial_revision` 和 `publish_editorial_revision`。使用 `status_editorial_project` 查询历史，用 `restore_editorial_revision` 生成恢复草稿。
+在仓库根目录完成 `npm ci` 后运行 `npm run --silent mcp`。保留直接渲染及热替换接口。修订项目的工具依次为 `import_editorial_project`、`patch_editorial_revision`、`show_editorial_revision` 和 `publish_editorial_revision`。使用 `status_editorial_project` 查询历史，用 `restore_editorial_revision` 生成恢复草稿。
 
 ## 验证
 
@@ -82,7 +84,7 @@ npm run --silent editorial -- --help
 npm run verify
 ```
 
-该命令执行类型检查、全量测试及双轨质量验收。报告写入 `.editorial/quality-deck` 和 `.editorial/quality-a4`。
+该命令编译并测试 MoonBit 核心，执行 TypeScript 类型检查、全量集成测试及双轨质量验收。报告写入 `.editorial/quality-deck` 和 `.editorial/quality-a4`。
 
 [质量语料与计时口径](benchmarks/README.md) · [Markdown 语法](skills/editorial-engine/references/markdown-syntax.md)
 

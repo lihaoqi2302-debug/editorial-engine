@@ -20,7 +20,8 @@ import {
   type DeckSlideMeasurement,
 } from "@editorial/layout-engine";
 
-import { checkA4Layout, imagePageKey, type A4LayoutChecks, type ImagePlacement } from "./a4.ts";
+import { runMoonBit } from "../../moonbit-bridge.ts";
+import { observeA4Layout, type A4LayoutChecks } from "./a4.ts";
 
 export interface CriticCheck {
   id: string;
@@ -186,43 +187,10 @@ function collectImages(node: EditorialNode, images: DocumentImage[]): void {
   }
 }
 
-function slideMetrics(document: EditorialDocument): { slides: number; maxSlideCharacters: number; overflows: Array<{ index: number; characters: number }> } {
-  if (document.mode !== "deck") return { slides: 0, maxSlideCharacters: 0, overflows: [] };
-  const slides = splitDeckSlides(document);
-  const counts = slides.map((slide) => {
-    const nodes = slide.titleNode ? [slide.titleNode, ...slide.nodes] : slide.nodes;
-    return nodes.map(nodeText).join("\n").replace(/\s/g, "").length;
-  });
-  return {
-    slides: counts.length,
-    maxSlideCharacters: Math.max(0, ...counts),
-    overflows: counts.flatMap((characters, index) => (characters > 120 ? [{ index: index + 1, characters }] : [])),
-  };
-}
-
-function luminance(hex: string): number {
+function colorChannels(hex: string): number[] {
   const value = hex.replace("#", "");
-  const channels = [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16) / 255);
-  const linear = channels.map((channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4));
-  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+  return [0, 2, 4].map((offset) => parseInt(value.slice(offset, offset + 2), 16));
 }
-
-function contrast(a: string, b: string): number {
-  const first = luminance(a);
-  const second = luminance(b);
-  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-}
-
-function renderedDpi(info: ImageInfo, placement: ImagePlacement): number {
-  const sourceAspect = info.width / info.height;
-  const displayedAspect = placement.intrinsicAspect;
-  const swapAxes = displayedAspect !== undefined
-    && Math.abs(Math.log(displayedAspect * sourceAspect)) < Math.abs(Math.log(displayedAspect / sourceAspect));
-  const horizontal = (swapAxes ? info.height : info.width) * 72 / placement.widthPt;
-  const vertical = (swapAxes ? info.width : info.height) * 72 / placement.heightPt;
-  return placement.fit === "contain" ? Math.max(horizontal, vertical) : Math.min(horizontal, vertical);
-}
-
 function imageWidthInches(width: string | undefined, contentWidthInches: number, fallbackPercent = 88): number {
   const value = width ?? `${fallbackPercent}%`;
   const percent = /^([\d.]+)%$/.exec(value);
@@ -236,217 +204,185 @@ function imageWidthInches(width: string | undefined, contentWidthInches: number,
   return contentWidthInches;
 }
 
-function countPdfPages(pdfPath: string): number {
-  const buffer = readFileSync(pdfPath);
-  return buffer.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length ?? 0;
-}
+type ImageObservation = Pick<DocumentImage, "src" | "nodeId"> & (
+  | { kind: "remote" | "unavailable" | "vector" }
+  | { kind: "unreadable"; detail: string }
+  | { kind: "raster"; width: number; height: number; widthInches: number }
+);
 
-export function criticDocument(document: EditorialDocument, options: CriticOptions): CriticReport {
-  const errors: CriticCheck[] = [];
-  const warnings: CriticCheck[] = [];
-  const checks: CriticCheck[] = [];
-  const add = (id: string, status: CriticCheck["status"], message: string) => checks.push({ id, status, message });
-  const root = resolve(options.root);
-  const assetRoot = resolve(options.assetRoot ?? root);
-  const theme = editorialThemes[document.theme];
-  const mode = editorialModes[document.mode];
-  const contentWidthInches = (mode.widthMm - (document.mode === "deck" ? 32 : 40)) / 25.4;
-
-  if (!document.title.trim()) {
-    errors.push({ id: "title", status: "error", message: "Document title is empty" });
-  }
-  add("title", document.title.trim() ? "pass" : "error", "文档标题存在性");
-
-  const inkContrast = contrast(theme.ink, theme.bg);
-  const mutedContrast = contrast(theme.muted, theme.bg);
-  if (inkContrast < 10) errors.push({ id: "contrast-ink", status: "error", message: `正文对比度 ${inkContrast.toFixed(2)}:1 低于 10:1` });
-  if (mutedContrast < 4.5) warnings.push({ id: "contrast-muted", status: "warn", message: `次级文字对比度 ${mutedContrast.toFixed(2)}:1 低于 4.5:1` });
-  add("contrast", inkContrast >= 10 ? "pass" : "error", `正文对比度 ${inkContrast.toFixed(2)}:1`);
-
-  let previousDepth = 0;
-  for (const node of document.children) {
-    if (node.type !== "heading") continue;
-    if (previousDepth && node.depth > previousDepth + 1) {
-      warnings.push({ id: `heading-${node.id}`, status: "warn", message: `标题层级从 ${previousDepth} 跳至 ${node.depth}` });
-    }
-    previousDepth = node.depth;
-  }
-  add("heading-hierarchy", warnings.some((item) => item.id.startsWith("heading-")) ? "warn" : "pass", "标题层级连续性");
-
-  for (const node of document.children) {
-    if (node.type === "table") {
-      const invalid = node.rows.some((row) => row.length !== node.headers.length);
-      if (invalid) errors.push({ id: `table-${node.id}`, status: "error", message: `表格 ${node.id} 存在列数不一致` });
-      else add(`table-${node.id}`, "pass", `表格 ${node.id} 列数一致`);
-    }
-  }
-
-  const a4 = document.mode === "a4" ? checkA4Layout(document, options.pdfPath, errors) : undefined;
-  const images = collectDocumentImages(document);
-  const evaluatedPlacements = new Set<string>();
+function observeImages(
+  images: DocumentImage[],
+  root: string,
+  assetRoot: string,
+  contentWidthInches: number,
+): ImageObservation[] {
+  const observations: ImageObservation[] = [];
   for (const image of images) {
+    const identity = { src: image.src, nodeId: image.nodeId };
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(image.src)) {
-      errors.push({ id: `image-${image.nodeId}`, status: "error", message: `离线管线拒绝远程图像: ${image.src}` });
+      observations.push({ ...identity, kind: "remote" });
       continue;
     }
     const path = resolve(assetRoot, image.src);
     if (!isWithin(assetRoot, path) || !isWithin(root, path) || !existsSync(path)) {
-      errors.push({ id: `image-${image.nodeId}`, status: "error", message: `图像不可用或越界: ${image.src}` });
+      observations.push({ ...identity, kind: "unavailable" });
       continue;
     }
     if (extname(path).toLowerCase() === ".svg") {
-      add(`image-${image.nodeId}`, "pass", `矢量图像: ${image.src}`);
+      observations.push({ ...identity, kind: "vector" });
       continue;
     }
+
     try {
-      const key = imagePageKey(image.nodeId, image.src);
-      const placements = a4?.imagePlacements.get(key) ?? [];
-      if (evaluatedPlacements.has(key)) continue;
-      if (placements.length) evaluatedPlacements.add(key);
-      const info = imageInfo(path);
-      const measured = placements.reduce<{ dpi: number; page: number } | undefined>((lowest, placement) => {
-        const dpi = renderedDpi(info, placement);
-        return !lowest || dpi < lowest.dpi ? { dpi, page: placement.page } : lowest;
-      }, undefined);
-      const dpi = measured?.dpi ?? info.width / imageWidthInches(image.width, contentWidthInches);
-      // The PDF layout and the size calculation can round an exact 200 DPI slightly down.
-      if (dpi + 1e-6 < 200) {
-        const page = measured?.page ?? a4?.imagePages.get(key) ?? a4?.imagePages.get(image.nodeId);
-        const location = page ? `第 ${page} 页 ` : "";
-        errors.push({
-          id: `image-${image.nodeId}`, nodeId: image.nodeId, page, status: "error",
-          message: `${location}图像 ${image.src} 有效分辨率 ${dpi.toFixed(0)} DPI 低于 200`,
-        });
-      }
-      else add(`image-${image.nodeId}`, "pass", `图像 ${image.src} 有效分辨率 ${dpi.toFixed(0)} DPI`);
-      if (Math.max(info.width, info.height) < 1600) warnings.push({ id: `image-size-${image.nodeId}`, status: "warn", message: `图像 ${image.src} 长边 ${Math.max(info.width, info.height)} px 低于 1600 px` });
+      const { width, height } = imageInfo(path);
+      observations.push({
+        ...identity,
+        kind: "raster",
+        width,
+        height,
+        widthInches: imageWidthInches(image.width, contentWidthInches),
+      });
     } catch (error) {
-      warnings.push({ id: `image-${image.nodeId}`, status: "warn", message: `无法解析图像尺寸: ${(error as Error).message}` });
+      observations.push({ ...identity, kind: "unreadable", detail: (error as Error).message });
     }
   }
+  return observations;
+}
 
-  const slides = slideMetrics(document);
-  const deckSlides = document.mode === "deck" ? splitDeckSlides(document) : [];
-  const slideLayouts = document.mode === "deck" ? planDeckLayouts(deckSlides) : [];
-  const logicalLayouts = document.mode === "deck"
-    ? groupDeckSlides(deckSlides).map((group) => slideLayouts[group.start])
-    : [];
-  const repeatedLayout = logicalLayouts.some(
-    (layout, index) => index >= 2 && logicalLayouts[index - 1] === layout && logicalLayouts[index - 2] === layout,
-  );
-  if (document.mode === "deck") {
-    if (repeatedLayout) errors.push({ id: "deck-rhythm", status: "error", message: "连续三页使用相同版面骨架" });
-    add("deck-rhythm", repeatedLayout ? "error" : "pass", `版面节奏：${slideLayouts.join(" → ")}`);
+function validateMeasurementReport(report: DeckMeasurementReport, slideCount: number): void {
+  if (!Array.isArray(report?.slides)) throw new Error("缺少物理测高页列表");
+  if (report.slides.length !== slideCount) {
+    throw new Error(`测量页数 ${report.slides.length} 与 Deck 页数 ${slideCount} 不一致`);
   }
-  for (const overflow of slides.overflows) {
-    warnings.push({ id: `slide-${overflow.index}`, status: "warn", message: `第 ${overflow.index} 页 ${overflow.characters} 字，超过 120 字阈值` });
-  }
-  add("slide-density", slides.overflows.length ? "warn" : "pass", `最大单页 ${slides.maxSlideCharacters} 字`);
-
-  let deckMeasurementReport: DeckMeasurementReport | undefined;
-  let measurementStatus: "not-run" | "complete" | "unavailable" = "not-run";
-  if (options.deckMeasurements) {
-    try {
-      if (options.deckMeasurements.slides.length !== slides.slides) {
-        throw new Error(`测量页数 ${options.deckMeasurements.slides.length} 与 Deck 页数 ${slides.slides} 不一致`);
-      }
-      deckMeasurementReport = options.deckMeasurements;
-      measurementStatus = "complete";
-    } catch (error) {
-      measurementStatus = "unavailable";
-      errors.push({ id: "deck-measurement", status: "error", message: `物理测高数据不可用: ${(error as Error).message}` });
+  const fields = [
+    "titleHeight", "bodyHeight", "bodyAvailableHeight",
+    "titleOverflowPt", "fillRatio", "whitespaceRatio", "overflowPt",
+  ] as const;
+  for (const slide of report.slides) {
+    if (!slide || !Number.isInteger(slide.slide) || slide.slide < 1 || typeof slide.layout !== "string") {
+      throw new Error("无效的物理测高页码或版面");
     }
-  } else if (document.mode === "deck" && options.pdfPath) {
-    const measurementPath = deckMeasurementsPath(options.pdfPath);
-    if (existsSync(measurementPath)) {
-      try {
-        deckMeasurementReport = JSON.parse(readFileSync(measurementPath, "utf8")) as DeckMeasurementReport;
-        if (deckMeasurementReport.slides.length !== slides.slides) {
-          throw new Error(`测量页数 ${deckMeasurementReport.slides.length} 与 Deck 页数 ${slides.slides} 不一致`);
-        }
-        measurementStatus = "complete";
-      } catch (error) {
-        measurementStatus = "unavailable";
-        errors.push({ id: "deck-measurement", status: "error", message: `物理测高数据不可用: ${(error as Error).message}` });
-      }
+    for (const field of fields) {
+      if (!Number.isFinite(slide[field])) throw new Error(`第 ${slide.slide} 页的 ${field} 不是有限数值`);
+    }
+  }
+}
+
+interface MeasurementObservation {
+  status: CriticReport["metrics"]["physicalMeasurement"]["status"];
+  report?: DeckMeasurementReport;
+  error?: string;
+}
+
+function observeDeckMeasurements(isDeck: boolean, slides: number, options: CriticOptions): MeasurementObservation {
+  let report: DeckMeasurementReport | undefined;
+  try {
+    if (options.deckMeasurements) {
+      validateMeasurementReport(options.deckMeasurements, slides);
+      report = options.deckMeasurements;
+    } else if (isDeck && options.pdfPath) {
+      const path = deckMeasurementsPath(options.pdfPath);
+      if (!existsSync(path)) return { status: "unavailable", error: `缺少物理测高数据: ${path}` };
+      report = JSON.parse(readFileSync(path, "utf8")) as DeckMeasurementReport;
+      validateMeasurementReport(report, slides);
     } else {
-      measurementStatus = "unavailable";
-      errors.push({ id: "deck-measurement", status: "error", message: `缺少物理测高数据: ${measurementPath}` });
+      return { status: "not-run" };
     }
+  } catch (error) {
+    return { status: "unavailable", report, error: `物理测高数据不可用: ${(error as Error).message}` };
   }
-  const slideMeasurements = deckMeasurementReport?.slides ?? [];
-  if (measurementStatus === "complete") {
-    for (const measurement of slideMeasurements) {
-      const percent = (value: number) => `${(value * 100).toFixed(1)}%`;
-      if (measurement.overflowPt > 0.01 || measurement.titleOverflowPt > 0.01) {
-        errors.push({
-          id: `slide-overflow-${measurement.slide}`,
-          status: "error",
-          message: `第 ${measurement.slide} 页物理溢出：正文 ${measurement.overflowPt.toFixed(2)}pt，标题 ${measurement.titleOverflowPt.toFixed(2)}pt（正文 ${measurement.bodyHeight.toFixed(2)}pt / 可用 ${measurement.bodyAvailableHeight.toFixed(2)}pt）`,
-        });
-      }
-      if (measurement.whitespaceRatio < DECK_MIN_WHITESPACE_RATIO) {
-        warnings.push({
-          id: `slide-whitespace-${measurement.slide}`,
-          status: "warn",
-          message: `第 ${measurement.slide} 页留白 ${percent(measurement.whitespaceRatio)}，低于 ${percent(DECK_MIN_WHITESPACE_RATIO)}`,
-        });
-      }
-      add(
-        `slide-physical-${measurement.slide}`,
-        measurement.overflowPt > 0.01 || measurement.titleOverflowPt > 0.01 ? "error" : measurement.whitespaceRatio < DECK_MIN_WHITESPACE_RATIO ? "warn" : "pass",
-        `第 ${measurement.slide} 页 ${measurement.layout}：标题 ${measurement.titleHeight.toFixed(2)}pt，正文 ${measurement.bodyHeight.toFixed(2)}pt，填充 ${percent(measurement.fillRatio)}，留白 ${percent(measurement.whitespaceRatio)}`,
-      );
-    }
-  }
-  add(
-    "deck-measurement",
-    measurementStatus === "complete" ? "pass" : measurementStatus === "unavailable" ? "error" : "info",
-    measurementStatus === "complete"
-      ? `Typst 物理测高完成：${slideMeasurements.length} 页${options.deckMeasurements ? "（渲染进程内数据）" : ` / ${deckMeasurementReport?.measurementDurationMs ?? 0} ms`}`
-      : measurementStatus === "unavailable" ? "Deck 物理测高不可用" : "非 Deck 或未提供 PDF，未读取物理测高",
-  );
+  return { status: "complete", report };
+}
 
-  let pageCount: number | undefined;
-  let pdfBytes: number | undefined;
-  if (options.pdfPath) {
-    pageCount = countPdfPages(options.pdfPath);
-    pdfBytes = readFileSync(options.pdfPath).byteLength;
-    if (pageCount < 1) errors.push({ id: "pdf-pages", status: "error", message: "PDF 无有效页面" });
-    else add("pdf-pages", "pass", `PDF ${pageCount} 页 / ${pdfBytes} bytes`);
-  }
+function observePdf(path: string): { pages: number; bytes: number } {
+  const buffer = readFileSync(path);
+  return { pages: buffer.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length ?? 0, bytes: buffer.byteLength };
+}
 
-  add("visual-review", "info", "当前分数仅覆盖确定性结构规则，不代表视觉复核或出版就绪");
-  const score = Math.max(0, 100 - errors.length * 20 - warnings.length * 5);
+interface QualityResult extends Pick<CriticReport, "score" | "status" | "errors" | "warnings" | "checks"> {
+  maxSlideCharacters: number;
+  a4Layout?: A4LayoutChecks;
+}
+
+export function criticDocument(document: EditorialDocument, options: CriticOptions): CriticReport {
+  const root = resolve(options.root);
+  const assetRoot = resolve(options.assetRoot ?? root);
+  const theme = editorialThemes[document.theme];
+  const mode = editorialModes[document.mode];
+  const isDeck = document.mode === "deck";
+  const contentWidthInches = (mode.widthMm - (isDeck ? 32 : 40)) / 25.4;
+
+  const a4 = document.mode === "a4" ? observeA4Layout(document, options.pdfPath) : undefined;
+  const images = collectDocumentImages(document);
+  const deckSlides = isDeck ? splitDeckSlides(document) : [];
+  const slideCharacters = deckSlides.map((slide) => {
+    const nodes = slide.titleNode ? [slide.titleNode, ...slide.nodes] : slide.nodes;
+    return nodes.map(nodeText).join("\n").replace(/\s/g, "").length;
+  });
+  const slideLayouts = isDeck ? planDeckLayouts(deckSlides) : [];
+  const logicalLayouts = groupDeckSlides(deckSlides).map((group) => slideLayouts[group.start]);
+  const measurement = observeDeckMeasurements(isDeck, deckSlides.length, options);
+  const measurementReport = measurement.report;
+  const slideMeasurements = Array.isArray(measurementReport?.slides) ? measurementReport.slides : [];
+  const pdf = options.pdfPath ? observePdf(options.pdfPath) : undefined;
+
+  const decision = runMoonBit<QualityResult>("quality", {
+    title: document.title,
+    ink: colorChannels(theme.ink),
+    muted: colorChannels(theme.muted),
+    background: colorChannels(theme.bg),
+    headings: document.children.filter((node) => node.type === "heading").map(({ id, depth }) => ({ id, depth })),
+    tables: document.children.filter((node) => node.type === "table").map(({ id, headers, rows }) => ({
+      id,
+      headerColumns: headers.length,
+      rowColumns: rows.map((row) => row.length),
+    })),
+    a4,
+    images: observeImages(images, root, assetRoot, contentWidthInches),
+    isDeck,
+    slideCharacters,
+    slideLayouts,
+    logicalLayouts,
+    measurement: {
+      status: measurement.status,
+      error: measurement.error,
+      slides: measurement.status === "complete" ? slideMeasurements : [],
+      inProcess: Boolean(options.deckMeasurements),
+      duration: String(measurementReport?.measurementDurationMs ?? 0),
+      minWhitespaceRatio: DECK_MIN_WHITESPACE_RATIO,
+    },
+    pdf,
+  });
+
   return {
     documentId: document.id,
-    score,
+    score: decision.score,
     scoreScope: "deterministic-structure",
     publicationReady: false,
     visualReview: { status: "not-run" },
-    status: errors.length ? "fail" : warnings.length ? "warn" : "pass",
-    errors,
-    warnings,
-    checks,
+    status: decision.status,
+    errors: decision.errors,
+    warnings: decision.warnings,
+    checks: decision.checks,
     metrics: {
       characters: documentText(document).replace(/\s/g, "").length,
       nodes: document.children.length,
-      slides: slides.slides,
-      maxSlideCharacters: slides.maxSlideCharacters,
+      slides: deckSlides.length,
+      maxSlideCharacters: decision.maxSlideCharacters,
       slideLayouts,
       physicalMeasurement: {
-        status: measurementStatus,
-        unit: deckMeasurementReport?.unit,
-        source: deckMeasurementReport?.source,
-        protocol: deckMeasurementReport?.protocol,
-        minWhitespaceRatio: deckMeasurementReport?.minWhitespaceRatio,
-        measurementDurationMs: deckMeasurementReport?.measurementDurationMs,
+        status: measurement.status,
+        unit: measurementReport?.unit,
+        source: measurementReport?.source,
+        protocol: measurementReport?.protocol,
+        minWhitespaceRatio: measurementReport?.minWhitespaceRatio,
+        measurementDurationMs: measurementReport?.measurementDurationMs,
       },
       slideMeasurements,
-      ...(a4 ? { a4Layout: a4.metrics } : {}),
+      ...(decision.a4Layout ? { a4Layout: decision.a4Layout } : {}),
       images: images.length,
-      pageCount,
-      pdfBytes,
+      pageCount: pdf?.pages,
+      pdfBytes: pdf?.bytes,
     },
     limitations: [
       "确定性质检不覆盖复杂图解内的文字重叠与视觉风格一致性。",

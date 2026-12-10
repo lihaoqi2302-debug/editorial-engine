@@ -72,6 +72,46 @@ test("splitting an ordered list continues numbering on the next page", () => {
   assert.ok(typst.includes("#enum(start: 5, "));
 });
 
+test("table fragments keep headers and widths while moving rows in order", () => {
+  const document = parseMarkdown("## 表格\n\n| 名称 | 数量 |\n| --- | --- |\n| 甲 | 1 |\n| 乙 | 2 |\n| 丙 | 3 |", {
+    id: "reflow-table",
+    mode: "deck",
+  });
+  const table = document.children.find((node) => node.type === "table");
+  assert.ok(table?.type === "table");
+  table.widths = [0.4, 0.6];
+
+  const result = reflowDeckDocument(document, [measurement(1, { overflowPt: 100 })]);
+  const tables = result.document.children.filter((node) => node.type === "table");
+  assert.equal(tables.length, 2);
+  assert.deepEqual(tables.map((node) => node.rows), [[["甲", "1"], ["乙", "2"]], [["丙", "3"]]]);
+  assert.deepEqual(tables.map((node) => node.headers), [["名称", "数量"], ["名称", "数量"]]);
+  assert.deepEqual(tables.map((node) => node.widths), [[0.4, 0.6], [0.4, 0.6]]);
+  assert.deepEqual(result.changes, [{ sourceSlide: 1, nodeId: table.id, strategy: "table-rows", resultingSlides: 2 }]);
+  assert.deepEqual(result.sourceNodeMap[table.id], tables.map((node) => node.id));
+});
+
+test("node-boundary reflow keeps consecutive ranges and maps the moved nodes", () => {
+  const paragraphs = ["甲", "乙", "丙", "丁", "戊", "己", "庚"];
+  const document = parseMarkdown(`## 跨页\n\n${paragraphs.join("\n\n")}`, { id: "reflow-ranges", mode: "deck" });
+  const sourceNodes = splitDeckSlides(document)[0].nodes;
+
+  const result = reflowDeckDocument(document, [measurement(1, {
+    overflowPt: 110,
+    bodyHeight: 210,
+    bodyAvailableHeight: 100,
+  })]);
+  const slides = splitDeckSlides(result.document);
+  assert.deepEqual(slides.map((slide) => slide.nodes.map((node) => {
+    assert.equal(node.type, "paragraph");
+    return textFromRuns(node.runs);
+  })), [["甲", "乙", "丙"], ["丁", "戊", "己"], ["庚"]]);
+  assert.deepEqual(result.changes, [{ sourceSlide: 1, nodeId: sourceNodes[0].id, strategy: "node-boundary", resultingSlides: 3 }]);
+  assert.equal(result.sourceNodeMap[sourceNodes[0].id], undefined);
+  assert.deepEqual(result.sourceNodeMap[sourceNodes[3].id], [sourceNodes[3].id, slides[1].nodes[0].id]);
+  assert.deepEqual(result.sourceNodeMap[sourceNodes[6].id], [sourceNodes[6].id, slides[2].nodes[0].id]);
+});
+
 test("a split paragraph maps its source id to both fragments", () => {
   const document = parseMarkdown(`## 段落\n\n${"很长的正文".repeat(60)}`, { id: "reflow-paragraph", mode: "deck" });
   const source = document.children.find((node) => node.type === "paragraph");

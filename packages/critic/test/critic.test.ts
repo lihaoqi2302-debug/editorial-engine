@@ -110,6 +110,27 @@ test("uses physical measurements for overflow and whitespace checks", () => {
   assert.equal(report.publicationReady, false);
 });
 
+test("reports unusable deck measurements when a required physical value is missing", () => {
+  const document = parseMarkdown("## Page\n\nContent", { mode: "deck" });
+  const measurement = { ...overflowingMeasurement(1), bodyHeight: undefined } as unknown as DeckSlideMeasurement;
+  const report = criticDocument(document, {
+    root: process.cwd(),
+    deckMeasurements: {
+      version: 1,
+      source: "typst-context-measure",
+      protocol: "eval",
+      unit: "pt",
+      minWhitespaceRatio: 0.45,
+      measurementDurationMs: 1,
+      slides: [measurement],
+    },
+  });
+
+  assert.equal(report.metrics.physicalMeasurement.status, "unavailable");
+  assert.equal(report.status, "fail");
+  assert.deepEqual(report.errors.map((error) => error.id), ["deck-measurement"]);
+  assert.match(report.errors[0].message, /bodyHeight/);
+});
 test("validates imagery inside advanced layout nodes", () => {
   const root = findProjectRoot();
   const document = (src: string) => parseMarkdown(

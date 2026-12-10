@@ -95,6 +95,42 @@ test("array indices are canonical and bounded", () => {
   assert.throws(() => patchDocumentNode(document, paragraph.id, [{ op: "replace", path: "/type", value: "list" }]), /Invalid|expected|Required/i);
 });
 
+test("decodes JSON Pointer tokens and rejects malformed escapes", () => {
+  const value = { "": { "段/落~1": [1, 2] }, "~2": true };
+  assert.deepEqual(applyJsonPatch(value, [
+    { op: "replace", path: "//段~1落~01/1", value: 3 },
+  ]), { "": { "段/落~1": [1, 3] }, "~2": true });
+  for (const path of ["/~2", "/dangling~"]) {
+    assert.throws(() => applyJsonPatch(value, [{ op: "add", path, value: false }]), /Invalid JSON Pointer escape/);
+    assert.throws(() => applyJsonPatch(value, [{ op: "copy", from: path, path: "/destination" }]), /Invalid JSON Pointer escape/);
+  }
+  for (const index of ["01", "2147483648", "99999999999999999999999999999999999999999999999"]) {
+    assert.throws(() => applyJsonPatch([1], [{ op: "add", path: `/${index}`, value: 2 }]), /Array index out of bounds/);
+  }
+});
+
+test("tests object values independent of property order and leaves the input untouched on failure", () => {
+  const value = { item: { a: 1, b: [2, 3] } };
+  assert.deepEqual(applyJsonPatch(value, [{ op: "test", path: "/item", value: { b: [2, 3], a: 1 } }]), value);
+  assert.throws(() => applyJsonPatch(value, [
+    { op: "replace", path: "/item/a", value: 5 },
+    { op: "test", path: "/item/b", value: [3, 2] },
+  ]), /JSON Patch test failed at \/item\/b/);
+  assert.deepEqual(value, { item: { a: 1, b: [2, 3] } });
+});
+
+test("supports removing and replacing the root and preserves copied JSON data", () => {
+  const value = JSON.parse('{"item":{"__proto__":{"x":1},"constructor":2,"prototype":3,"nested":[4]}}');
+  assert.equal(applyJsonPatch(value, [{ op: "remove", path: "" }]), undefined);
+  assert.equal(applyJsonPatch(value, [{ op: "remove", path: "" }, { op: "add", path: "", value: null }]), null);
+  const patched = applyJsonPatch(value, [
+    { op: "copy", from: "/item", path: "" },
+    { op: "replace", path: "/nested/0", value: 5 },
+  ]);
+  assert.deepEqual(patched, JSON.parse('{"__proto__":{"x":1},"constructor":2,"prototype":3,"nested":[5]}'));
+  assert.deepEqual(value.item.nested, [4]);
+});
+
 test("the document store keeps split maps apart from the documents", () => {
   const workspace = mkdtempSync(join(tmpdir(), "editorial-store-"));
   try {
