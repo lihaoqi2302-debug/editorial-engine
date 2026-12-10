@@ -21,7 +21,17 @@ jobs:
       - uses: typst-community/setup-typst@v4
         with:
           typst-version: 0.15.1
-      - name: Install MoonBit
+      - name: Install MoonBit (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-RestMethod https://cli.moonbitlang.com/install/powershell.ps1 | Invoke-Expression
+          $moonBin = Join-Path $HOME ".moon/bin"
+          & (Join-Path $moonBin "moon.exe") version --all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $moonBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install MoonBit (Ubuntu)
+        if: runner.os == 'Linux'
         uses: hustcer/setup-moonbit@618b32d610fecdbe9069cefcc01b7bcdb03ede29 # v1
       - run: npm ci
       - run: npm run typecheck
